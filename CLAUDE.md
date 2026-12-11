@@ -30,6 +30,10 @@ DSM-пакет (.spk) «Яндекс Диск» для ARM64 и x86_64 Synology 
   - ключи вкладок UI = имена CGI: status / log / sync_log; имя remote: yandexdisk.
 - Версия релиза меняется синхронно: spk/INFO + CHANGELOG-ARM.md + RELEASE-INFO-ARM.txt +
   UI_VERSION в spk/package/ui/main.js (UI сверяет её с get-config.version; иначе ложная плашка).
+- UI в пакете лежит под именем ui/main-<версия>.js: его переименовывает build.sh, а ключ в
+  ui/config переписывается на это имя (в исходниках остаётся ui/main.js). Иначе адрес
+  не меняется между версиями и браузер годами отдаёт старый main.js из кэша (mtime = 1970).
+  Гейт — test/check-ui-package.sh по собранному package.tgz; не возвращать фиксированное имя.
 - Секреты (OAuth-токен, rclone.conf) — никогда в код, git или логи. Привилегии пакета
   (run-as: package) не повышать. --exclude-список в _bisync не урезать.
 - Воспроизводимость build.sh (--sort, --mtime, --numeric-owner, gzip -n, пиннинг

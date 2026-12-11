@@ -75,7 +75,7 @@ RCLONE_ZIP_URL="https://downloads.rclone.org/${RCLONE_VERSION}/${RCLONE_ZIP}"
 # #!/bin/sh scripts (incl. the sourced common.sh lib) -> validate with dash.
 # All package scripts are POSIX sh now (the old bash yandex-cleaner is gone).
 # test/ gate scripts are POSIX sh too and are linted with the same rigour.
-POSIX_SH="spk/package/common.sh spk/package/yandex-disk spk/scripts/start-stop-status spk/scripts/yandex-logger spk/scripts/preupgrade spk/scripts/postupgrade spk/package/ui/scripts/clear_log.cgi spk/package/ui/scripts/diag.cgi spk/package/ui/scripts/log.cgi spk/package/ui/scripts/settings.cgi spk/package/ui/scripts/status.cgi spk/package/ui/scripts/sync_log.cgi test/check-rclone-contract.sh test/check-version-drift.sh test/check-ui-contract.sh test/check-reproducible.sh test/check-coverage.sh test/mutate.sh test/fake-rclone test/run-hermetic.sh"
+POSIX_SH="spk/package/common.sh spk/package/yandex-disk spk/scripts/start-stop-status spk/scripts/yandex-logger spk/scripts/preupgrade spk/scripts/postupgrade spk/package/ui/scripts/clear_log.cgi spk/package/ui/scripts/diag.cgi spk/package/ui/scripts/log.cgi spk/package/ui/scripts/settings.cgi spk/package/ui/scripts/status.cgi spk/package/ui/scripts/sync_log.cgi test/check-rclone-contract.sh test/check-version-drift.sh test/check-ui-contract.sh test/check-ui-package.sh test/check-reproducible.sh test/check-coverage.sh test/mutate.sh test/fake-rclone test/run-hermetic.sh"
 
 sha_of() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
@@ -203,10 +203,35 @@ chmod +x spk/package/yandex-disk spk/package/rclone \
          spk/package/ui/scripts/*.cgi
 
 echo "==> Build $PKG_TGZ (root-owned, *.backup excluded, reproducible)"
+# The UI entry file ships under a VERSIONED name (ui/main-<version>.js) and ui/config points
+# at it. Why: DSM asks the browser for /webman/3rdparty/YandexDisk/<entry>.js, the URL never
+# changed across upgrades, and every file in the package carries mtime 1970 (reproducible
+# build), so the browser's heuristic HTTP cache (10% of the file age = years) kept serving the
+# OLD main.js after an upgrade and the new UI never appeared. A new file name per release is a
+# URL the cache has never seen. The sources keep the plain ui/main.js (tests, docs, diffs);
+# only this staged copy is renamed. DSM allows any entry name (config key = deployed JS file).
+case "$VER" in
+    ''|*[!0-9.]*) echo "ERROR: unsafe version '$VER' for the UI file name" >&2; exit 1 ;;
+esac
+UI_JS="main-${VER}.js"
+[ -f spk/package/ui/main.js ] || { echo "ERROR: spk/package/ui/main.js missing" >&2; exit 1; }
+[ "$(grep -c '"main\.js"' spk/package/ui/config)" = 1 ] \
+    || { echo 'ERROR: spk/package/ui/config must name "main.js" exactly once' >&2; exit 1; }
+UI_STAGE="$(mktemp -d)"
+trap 'rm -rf "$UI_STAGE"' EXIT
+chmod 755 "$UI_STAGE"   # mktemp gives 0700; the "./" entry of package.tgz must stay 0755
+cp -a spk/package/. "$UI_STAGE/"
+mv "$UI_STAGE/ui/main.js" "$UI_STAGE/ui/$UI_JS"
+sed "s/\"main\\.js\"/\"$UI_JS\"/" spk/package/ui/config > "$UI_STAGE/ui/config"
 # --sort/--mtime + `gzip -n` make package.tgz byte-reproducible: stable entry order,
 # pinned timestamps and no gzip name/mtime header -> a stable .spk checksum.
-tar -C spk/package --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner \
+tar -C "$UI_STAGE" --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner \
     --exclude='*.backup' -cf - . | gzip -n -9 > "$PKG_TGZ"
+rm -rf "$UI_STAGE"
+
+# Built-package gate: the .tgz really carries ui/$UI_JS (byte-equal to the source main.js),
+# no plain ui/main.js, and ui/config names exactly that file.
+"$SH_POSIX" test/check-ui-package.sh "$PKG_TGZ"
 
 echo "==> Build $SPK (GNU tar, root-owned, reproducible)"
 # --sort=name makes the directory recursion (conf/, scripts/) deterministic:
