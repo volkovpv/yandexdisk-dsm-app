@@ -124,6 +124,14 @@ is_token_configured() {
     [ -f "$RCLONE_CONF" ] && grep -q '^\[yandexdisk\]' "$RCLONE_CONF" 2>/dev/null
 }
 
+# pkg_version — the INSTALLED package version (spk/INFO `version="X.Y.Z"`, which DSM keeps at
+# $PKG_DIR/INFO), or empty when INFO is absent/unreadable. get-config hands it to the UI so a
+# cached, older main.js can notice it is stale (the resource URL does not change on upgrade;
+# the shipped files carry a 1970 mtime, so browsers may never revalidate them).
+pkg_version() {
+    sed -n 's/^version="\(.*\)"[[:space:]]*$/\1/p' "$PKG_DIR/INFO" 2>/dev/null | head -n 1
+}
+
 # write_cfg_atomic <dst> <mode> — replace <dst> with stdin, ATOMICALLY (temp in the same
 # dir + mv) at <mode>. The temp is created under `umask 077` so a secret (rclone.conf,
 # 0600) is never world-readable for even a moment, and stderr is silenced so a failed

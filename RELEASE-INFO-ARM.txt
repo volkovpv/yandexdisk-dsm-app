@@ -4,7 +4,7 @@
 
 Package           : YandexDisk
 Display name      : Yandex Disk (ARM)  /  Yandex Disk (x86_64)
-Version           : 2.1.0  (SemVer; одна версия на обе архитектуры — суффикс арх. в displayname и имени .spk, версия для DSM числовая. См. CHANGELOG-ARM.md -> «Версионирование»)
+Version           : 2.1.1  (SemVer; одна версия на обе архитектуры — суффикс арх. в displayname и имени .spk, версия для DSM числовая. См. CHANGELOG-ARM.md -> «Версионирование»)
 Build date        : 2026-06-24
 DSM minimum       : 7.0-40000
 
@@ -56,13 +56,13 @@ x86_64 build (YandexDisk-x86_64-<ver>.spk):
 ARTIFACTS (both published as GitHub Release assets — НЕ в git)
 ----------------------------------------------------------------
 ARM build:
-  File            : YandexDisk-ARM-2.1.0.spk
+  File            : YandexDisk-ARM-2.1.1.spk
   Size            : 24360960 bytes (~23 MB)
   SHA-256 (.spk)  : 46ff32e50e3c26f45465da2914afe2f522355837908d382a16384ae61a2be5dd
   SHA-256 (rclone): 646d2db7e701a4d41d39ed38a71f63373ab051b270ee5f0d6ae14b24cc17c923
 
 x86_64 build:
-  File            : YandexDisk-x86_64-2.1.0.spk
+  File            : YandexDisk-x86_64-2.1.1.spk
   Size            : 26992640 bytes (~26 MB)
   SHA-256 (.spk)  : 70fc8fc9c9be041fd127b5b2df72938f30afdefc42e4870a8a625c0aa5b07f5e
   SHA-256 (rclone): 9700aa1273ac73d6d0833c43ba63fe830516422cb131960b8c1a24ced789cba0
@@ -78,14 +78,14 @@ x86_64 build:
                     повторяются при чистой пересборке.
 
 Verify:
-    sha256sum -c YandexDisk-ARM-2.1.0.spk.sha256       # ARM
-    sha256sum -c YandexDisk-x86_64-2.1.0.spk.sha256    # x86_64
+    sha256sum -c YandexDisk-ARM-2.1.1.spk.sha256       # ARM
+    sha256sum -c YandexDisk-x86_64-2.1.1.spk.sha256    # x86_64
 
 ----------------------------------------------------------------
 QUICK INSTALL
 ----------------------------------------------------------------
 1. DSM -> Package Center -> Manual Install -> upload the .spk for your NAS CPU:
-   YandexDisk-ARM-2.1.0.spk (ARM64) or YandexDisk-x86_64-2.1.0.spk (Intel/AMD).
+   YandexDisk-ARM-2.1.1.spk (ARM64) or YandexDisk-x86_64-2.1.1.spk (Intel/AMD).
    (On the warning about an unknown publisher, confirm install.)
 2. After install, grant the system user `sc-yandexdisk` read/write on your
    sync shared folder (Control Panel -> Shared Folder -> Edit -> Permissions).

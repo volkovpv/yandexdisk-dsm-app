@@ -30,6 +30,28 @@
 
   const BASE = "/webman/3rdparty/YandexDisk/scripts/";
 
+  // Версия ЭТОГО main.js; обязана совпадать с version в spk/INFO (проверяет test/check-version-drift.sh).
+  // settings.cgi get-config отдаёт версию УСТАНОВЛЕННОГО пакета. Если они различаются, DSM/браузер
+  // показывает старый main.js из кэша: адрес файла при обновлении пакета не меняется, а у файлов в
+  // пакете mtime = 1970 (воспроизводимая сборка), поэтому эвристика HTTP-кэша может не
+  // перепроверять их годами. Тогда UI показывает плашку с кнопкой принудительного обновления.
+  const UI_VERSION = "2.1.1";
+
+  // Адреса файлов интерфейса для скачивания в обход кэша: то, что DSM реально загрузил (ключ HTTP-кэша
+  // включает query-параметры, поэтому берём адреса из Performance API как есть), плюс «голые»
+  // main.js / style.css на случай, если API недоступен.
+  function uiResourceUrls() {
+    const root = BASE.replace(/scripts\/$/, "");
+    const urls = [root + "main.js", root + "style.css"];
+    try {
+      for (const e of (performance.getEntriesByType("resource") || [])) {
+        const u = e.name || "";
+        if (u.indexOf(root) >= 0 && /\.(js|css)(\?|$)/.test(u) && urls.indexOf(u) < 0) urls.push(u);
+      }
+    } catch (e) { /* Performance API недоступен — достаточно голых адресов */ }
+    return urls;
+  }
+
   // Готовая к копированию команда задачи Планировщика (Опция A, план §3.3). Путь —
   // /usr/local/bin symlink обёртки (см. заголовок spk/package/yandex-disk).
   const SYNC_CMD = 'sudo -u sc-yandexdisk /usr/local/bin/yandex-disk sync';
@@ -220,7 +242,8 @@
         loading: true,
         error: null,
         // Преднаполнение формы и карточек — из get-config (без значения токена).
-        config: { dir: "", remote: "yandexdisk:", clean_thumbs: "0", interval: "", token_configured: false },
+        config: { dir: "", remote: "yandexdisk:", clean_thumbs: "0", interval: "", token_configured: false, version: "" },
+        refreshing: false,   // идёт принудительное обновление интерфейса (кнопка плашки «устарел»)
         // Разобранное состояние последней синхронизации (из status.cgi).
         state: { neverRun: true, ts: "", status: "", result: "", sent: 0, received: 0, modified: 0, deleted: 0 },
         visualStatus: "awaiting",
@@ -260,6 +283,10 @@
       },
       statusInfo() { return STATUS[this.visualStatus] || STATUS.awaiting; },
       connected() { return !!this.config.token_configured; },
+      uiVersion() { return UI_VERSION; },
+      // Установленная версия известна и отличается от версии этого main.js => показан кэшированный
+      // (старый) интерфейс. Пустая версия (INFO нечитаем) не сравнивается — ложной тревоги нет.
+      uiStale() { return !!this.config.version && this.config.version !== UI_VERSION; },
       canSync() { return this.hasFolder && this.connected && !this.syncing; },
       scheduleLabel() {
         return this.config.interval ? "Каждые " + this.config.interval + " мин" : "По Планировщику задач DSM";
@@ -336,6 +363,7 @@
             clean_thumbs: cfg.clean_thumbs || "0",
             interval: cfg.interval || "",
             token_configured: !!cfg.token_configured,
+            version: cfg.version || "",
           };
           this.state = parseStatus(statusText);
           this.visualStatus = visualOf(this.state);
@@ -613,6 +641,14 @@
           this.saving = false;
         }
       },
+      // Принудительно перекачать main.js/style.css (cache:"reload" обновляет и запись в HTTP-кэше),
+      // затем перезагрузить страницу DSM — она подхватит свежие файлы уже из обновлённого кэша.
+      async refreshUi() {
+        this.refreshing = true;
+        await Promise.all(uiResourceUrls().map(u =>
+          fetch(u, { credentials: "same-origin", cache: "reload" }).catch(() => null)));
+        window.location.reload();
+      },
       copySyncCmd() {
         try {
           if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(this.syncCmd);
@@ -654,10 +690,23 @@
                   <status-badge :state="visualStatus"></status-badge>
                 </div>
               </div>
+              <div class="yd-sb-ver" title="Версия загруженного интерфейса">v{{ uiVersion }}</div>
             </div>
 
             <!-- ───── Детали ───── -->
             <div class="yd-detail">
+
+              <!-- Интерфейс из кэша браузера: версия main.js ≠ версии установленного пакета -->
+              <div class="yd-stale" v-if="uiStale">
+                <span>
+                  Версия интерфейса ({{ uiVersion }}) не совпадает с установленной версией пакета
+                  ({{ config.version }}): браузер показывает старый интерфейс из кэша, поэтому новых
+                  возможностей не видно.
+                </span>
+                <button class="yd-btn yd-btn-primary" :disabled="refreshing" @click="refreshUi">
+                  {{ refreshing ? 'Обновление…' : 'Обновить интерфейс' }}
+                </button>
+              </div>
 
               <div v-if="loading" class="yd-empty-state">
                 <div class="yd-empty-text">Загрузка…</div>

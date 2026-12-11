@@ -239,6 +239,14 @@
 }
 .yd-app .yd-excl-confirm span { flex: 1 1 260px; word-break: break-all; }
 .yd-app .yd-warn-hint { color: #a9740a; }
+
+/* ---- Плашка «показан устаревший интерфейс из кэша» и подпись версии ---- */
+.yd-app .yd-stale {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  background: #fff8e6; border: 1px solid #efd9a0; border-radius: 6px; padding: 12px 16px; color: #7a5a08;
+}
+.yd-app .yd-stale span { flex: 1 1 320px; }
+.yd-app .yd-sb-ver { padding: 8px 12px; border-top: 1px solid #e6e8ea; font-size: 11px; color: #8a9097; }
 .yd-app .yd-picker-path { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .yd-app .yd-picker-path code { flex: 1; word-break: break-all; }
 .yd-app .yd-picker-list {

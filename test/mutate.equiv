@@ -23,7 +23,7 @@ spk/package/yandex-disk:97:ret:0>1       # maybe_clean_local(): rc игнори�
 spk/package/yandex-disk:99:ret:0>1       # maybe_clean_local(): финальный return, rc не нужен
 spk/package/yandex-disk:144:ret:0>1      # count_run_transfers(): rc игнорируется (write_sync_state)
 spk/package/yandex-disk:154:ret:0>1      # count_run_transfers(): финальный return, rc не нужен
-spk/package/common.sh:207:ret:0>1        # exclude_flag_lines(): зовётся только в $(...)/конвейере, rc отбрасывается (пустой список = пустой вывод)
+spk/package/common.sh:215:ret:0>1        # exclude_flag_lines(): зовётся только в $(...)/конвейере, rc отбрасывается (пустой список = пустой вывод)
 spk/package/yandex-disk:169:ret:0>1      # mark_resynced(): зовётся как statement после успешного --resync, rc не нужен
 
 # --- && / || без наблюдаемого эффекта в герметике -----------------------------
