@@ -132,4 +132,19 @@ for cls in yd-excl-row yd-excl-confirm yd-picker-list yd-confirm-list; do
 done
 grep -qE 'yd-overlay\.top' "$CSS" || fail "style.css: нет .yd-overlay.top — окна обзора/подтверждения окажутся ПОД диалогом"
 
+# 10) Кэш main.js (виден старый UI после обновления): адрес файла не меняется, mtime в пакете = 1970, так что
+#     браузер может не перепроверять файл. UI сам замечает расхождение с установленной версией
+#     (get-config.version) и предлагает принудительно перекачать файлы. Статически стережём, что эта
+#     цепочка на месте и не регрессировала: константа версии, сравнение, плашка, кнопка с
+#     cache:"reload", поле version в settings.cgi. (Поведение в браузере с реальным HTTP-кэшем DSM
+#     оффлайн не проверяется — только на NAS.)
+for marker in 'const UI_VERSION' 'uiStale()' 'this.config.version !== UI_VERSION' 'refreshUi' 'cache: "reload"' 'class="yd-stale"' 'yd-sb-ver'; do
+    grep -qF "$marker" "$MAIN" || fail "main.js: нет защиты от кэшированного старого интерфейса (нет '$marker')"
+done
+grep -qF 'version: cfg.version' "$MAIN" || fail "main.js не читает version из get-config"
+grep -qF '"version":"%s"' "$UIDIR/scripts/settings.cgi" || fail "settings.cgi get-config не отдаёт version установленного пакета"
+for cls in yd-stale yd-sb-ver; do
+    grep -q "$cls" "$CSS" || fail "style.css без класса $cls (плашка «устаревший интерфейс»)"
+done
+
 echo "  ok (ui)   $APPNAME зарегистрирован; новый дашборд (yd-app), без старых вкладок; CGI: $(echo "$CGIS" | tr '\n' ' ')"

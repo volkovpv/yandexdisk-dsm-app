@@ -112,7 +112,8 @@ Workflow `.github/workflows/build-spk.yml`:
 
 ```sh
 # 1. поднять версию синхронно в spk/INFO + CHANGELOG-ARM.md + RELEASE-INFO-ARM.txt
-#    (гейт check-version-drift.sh не даст разъехаться);
+#    + UI_VERSION в spk/package/ui/main.js (по ней интерфейс замечает, что DSM/браузер
+#    показывает старый main.js из кэша); гейт check-version-drift.sh не даст разъехаться;
 # 2. открыть PR, дождаться зелёного CI, смержить в main.
 ```
 

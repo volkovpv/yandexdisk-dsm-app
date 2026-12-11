@@ -7,7 +7,7 @@
 # истины канона), CGI не дублирует ни путей, ни парсера.
 #
 # Действия (action= в QUERY_STRING):
-#   GET  get-config              -> JSON {dir,remote,clean_thumbs,interval,token_configured}
+#   GET  get-config              -> JSON {dir,remote,clean_thumbs,interval,token_configured,version}
 #   POST set-folder  (тело)      -> запись config.cfg; тело = 3 строки dir\nremote\nclean_thumbs
 #   POST set-token   (тело)      -> запись rclone.conf; тело = JSON-токен ВЕРБАТИМ -> stdin
 #   POST check-folder(тело)      -> JSON {exists,writable,owner}; тело = путь одной строкой
@@ -113,6 +113,8 @@ require_csrf() {
 # --- Реализация действий -----------------------------------------------------
 # Преднаполнение формы: текущий конфиг как JSON. token_configured — булев флаг (БЕЗ
 # значения токена). interval пока всегда пуст (Опция B вне MVP) — поле задела под §3.3.
+# version — версия УСТАНОВЛЕННОГО пакета (INFO): по ней UI замечает, что браузер показывает
+# устаревший main.js из кэша (пусто, если INFO нечитаем — тогда UI не сравнивает).
 do_get_config() {
     _out=$(yd get-config 2>/dev/null) \
         || { json_error "500 Internal Server Error" "get-config failed"; return; }
@@ -120,11 +122,12 @@ do_get_config() {
     _remote=$(printf '%s\n' "$_out" | sed -n 's/^remote=//p')
     _ct=$(printf '%s\n' "$_out" | sed -n 's/^clean_thumbs=//p')
     _interval=$(printf '%s\n' "$_out" | sed -n 's/^interval=//p')
+    _ver=$(printf '%s\n' "$_out" | sed -n 's/^version=//p')
     _tokbool=false
     [ "$(printf '%s\n' "$_out" | sed -n 's/^token_configured=//p')" = 1 ] && _tokbool=true
     head_ok
-    printf '{"dir":"%s","remote":"%s","clean_thumbs":"%s","interval":"%s","token_configured":%s}\n' \
-        "$(jesc "$_dir")" "$(jesc "$_remote")" "$(jesc "$_ct")" "$(jesc "$_interval")" "$_tokbool"
+    printf '{"dir":"%s","remote":"%s","clean_thumbs":"%s","interval":"%s","token_configured":%s,"version":"%s"}\n' \
+        "$(jesc "$_dir")" "$(jesc "$_remote")" "$(jesc "$_ct")" "$(jesc "$_interval")" "$_tokbool" "$(jesc "$_ver")"
 }
 
 # Живая проверка папки: существует / доступна на запись sc-yandexdisk / владелец.

@@ -715,6 +715,7 @@ scgi() {
     printf '%s' "$4" | REQUEST_METHOD="$1" QUERY_STRING="$2" CONTENT_LENGTH="$_cl" \
         HTTP_X_SYNO_TOKEN="$3" YD_RUNAS='' \
         YD_HOME="$h" YD_VAR="$v" YD_RCLONE_CONF="$conf" \
+        YD_PKG_DIR="${SCGI_PKG:-${YD_PKG_DIR:-/var/packages/YandexDisk}}" \
         sh "$CGI"
 }
 
@@ -1214,6 +1215,47 @@ t54_list_dirs_wrapper() {
     ok "list-dirs (обёртка): формат cwd=/sub=, скрытые и ..x, C-порядок, симлинки/файлы не показаны; .., внешний путь, симлинк наружу, файл, отсутствующий => rc 2"
 }
 
+# T55: версия УСТАНОВЛЕННОГО пакета для UI (get-config -> settings.cgi). UI сверяет её со своей
+# версией (UI_VERSION в main.js) и по расхождению понимает, что браузер показывает старый
+# main.js из кэша. Пустая версия = «не сравнивать» (ложной тревоги быть не должно).
+t55_pkg_version() {
+    T=T55
+    h="$WORK/t55home"; v="$WORK/t55var"; loc="$WORK/t55local"; conf="$h/.config/rclone/rclone.conf"
+    mkdir -p "$h/.config/yandex-disk" "$loc"
+    printf 'dir="%s"\n' "$loc" > "$h/.config/yandex-disk/config.cfg"
+    pk="$WORK/t55pkg"; mkdir -p "$pk"
+    gc() { YD_PKG_DIR="$pk" YD_HOME="$h" YD_VAR="$v" YD_RCLONE_CONF="$conf" sh "$YD" get-config; }
+    # (a) version="..." из INFO; одноимённый текст внутри других ключей не мешает (якорь ^version=).
+    printf 'package="YandexDisk"\ndescription="see version=\\"0.0.1\\""\nversion="2.1.1"\n' > "$pk/INFO"
+    out=$(gc) || fail "get-config exit $?"
+    printf '%s\n' "$out" | grep -qx 'version=2.1.1' || fail "нет version=2.1.1: $out"
+    # (b) повторная строка version= игнорируется: берётся первая, строка version= в выводе одна.
+    printf 'version="1.0.0"\nversion="9.9.9"\n' > "$pk/INFO"
+    out=$(gc) || fail "get-config exit $?"
+    printf '%s\n' "$out" | grep -qx 'version=1.0.0' || fail "первая version= должна побеждать: $out"
+    [ "$(printf '%s\n' "$out" | grep -c '^version=')" = 1 ] || fail "строк version= в выводе не одна: $out"
+    # (c) CRLF и хвостовые пробелы в INFO не попадают в значение.
+    printf 'version="2.1.1"  \r\n' > "$pk/INFO"
+    out=$(gc) || fail "get-config exit $?"
+    [ "$(printf '%s\n' "$out" | sed -n 's/^version=//p')" = "2.1.1" ] || fail "хвост CR/пробелы остался в version: $out"
+    # (d) INFO отсутствует => пустая версия, rc 0 (UI не сравнивает).
+    rm -f "$pk/INFO"
+    out=$(gc) || fail "get-config без INFO exit $?"
+    printf '%s\n' "$out" | grep -qx 'version=' || fail "без INFO ожидалась пустая version=: $out"
+    # (e) settings.cgi кладёт версию в JSON; без INFO — пустая строка, ключ на месте.
+    printf 'version="2.1.1"\n' > "$pk/INFO"
+    out=$(SCGI_PKG="$pk" scgi GET "action=get-config" "" "") || fail "settings.cgi get-config exit $?"
+    printf '%s' "$out" | grep -qF '"version":"2.1.1"' || fail "JSON без \"version\":\"2.1.1\": $out"
+    rm -f "$pk/INFO"
+    out=$(SCGI_PKG="$pk" scgi GET "action=get-config" "" "") || fail "settings.cgi get-config (без INFO) exit $?"
+    printf '%s' "$out" | grep -qF '"version":""' || fail "JSON без пустого \"version\":\"\" при отсутствии INFO: $out"
+    # (f) кавычка в значении экранируется — JSON остаётся валидным.
+    printf 'version="1"x"\n' > "$pk/INFO"
+    out=$(SCGI_PKG="$pk" scgi GET "action=get-config" "" "") || fail "settings.cgi get-config (кавычка) exit $?"
+    printf '%s' "$out" | grep -qF '"version":"1\"x"' || fail "кавычка в version не экранирована: $out"
+    ok "pkg_version: INFO => version= (первая строка, без CR/пробелов), нет INFO => пусто; settings.cgi get-config кладёт version в JSON (с экранированием)"
+}
+
 # --- Golden-снимки наблюдаемого контракта (test/golden/) --------------------
 # Фиксируют ТОЧНЫЙ человекочитаемый вывод, который видят пользователь и UI.
 # Переменные части нормализуются: путь WORK -> <WORK>, таймстемп -> <TS>.
@@ -1291,7 +1333,9 @@ g06_get_config() {
         > "$h/.config/rclone/rclone.conf"
     printf 'dir="%s"\nremote="yandexdisk:"\nclean_thumbs=0\n' "$loc" \
         > "$h/.config/yandex-disk/config.cfg"
-    YD_HOME="$h" YD_VAR="$v" YD_RCLONE_CONF="$h/.config/rclone/rclone.conf" \
+    # Версию пакета берём из INFO фикстуры (а не из /var/packages/... машины, где идёт тест).
+    pk="$WORK/g6pkg"; mkdir -p "$pk"; printf 'package="YandexDisk"\nversion="9.9.9"\n' > "$pk/INFO"
+    YD_PKG_DIR="$pk" YD_HOME="$h" YD_VAR="$v" YD_RCLONE_CONF="$h/.config/rclone/rclone.conf" \
         sh "$YD" get-config | norm > "$WORK/actual"
     golden_cmp get-config.txt "$WORK/actual"
 }
@@ -1303,7 +1347,8 @@ g07_settings_get_config() {
     # Токен-сентинел в conf: golden фиксирует, что settings.cgi его НЕ печатает (флаг true).
     printf '[yandexdisk]\ntype = yandex\ntoken = {"access_token":"SENTINEL"}\n' > "$conf"
     printf 'dir="%s"\nremote="yandexdisk:"\nclean_thumbs=0\n' "$loc" > "$h/.config/yandex-disk/config.cfg"
-    scgi GET "action=get-config" "" "" | norm > "$WORK/actual"
+    pk="$WORK/g7pkg"; mkdir -p "$pk"; printf 'package="YandexDisk"\nversion="9.9.9"\n' > "$pk/INFO"
+    SCGI_PKG="$pk" scgi GET "action=get-config" "" "" | norm > "$WORK/actual"
     golden_cmp settings-get-config.txt "$WORK/actual"
 }
 
@@ -1362,6 +1407,7 @@ t51_exclude_resync_lifecycle
 t52_settings_exclude_cgi
 t53_exclude_prereqs
 t54_list_dirs_wrapper
+t55_pkg_version
 g01_status_configured
 g02_status_unconfigured
 g03_state_line_7field

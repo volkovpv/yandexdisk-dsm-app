@@ -388,6 +388,7 @@ case "${1:-}" in
         _r=$(cfg remote); [ -n "$_r" ] || _r="yandexdisk:"
         printf 'remote=%s\n' "$_r"
         printf 'clean_thumbs=%s\n' "$(cfg clean_thumbs)"
+        printf 'version=%s\n' "$(pkg_version)"
         if is_token_configured; then
             echo "token_configured=1"
         else

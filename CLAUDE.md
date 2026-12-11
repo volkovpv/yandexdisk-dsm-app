@@ -28,7 +28,8 @@ DSM-пакет (.spk) «Яндекс Диск» для ARM64 и x86_64 Synology 
   - sync.state — 7 полей «status|timestamp|result|sent|received|modified|deleted»;
     старый 3-полевой формат обязан оставаться читаемым;
   - ключи вкладок UI = имена CGI: status / log / sync_log; имя remote: yandexdisk.
-- Версия релиза меняется синхронно: spk/INFO + CHANGELOG-ARM.md + RELEASE-INFO-ARM.txt.
+- Версия релиза меняется синхронно: spk/INFO + CHANGELOG-ARM.md + RELEASE-INFO-ARM.txt +
+  UI_VERSION в spk/package/ui/main.js (UI сверяет её с get-config.version; иначе ложная плашка).
 - Секреты (OAuth-токен, rclone.conf) — никогда в код, git или логи. Привилегии пакета
   (run-as: package) не повышать. --exclude-список в _bisync не урезать.
 - Воспроизводимость build.sh (--sort, --mtime, --numeric-owner, gzip -n, пиннинг
