@@ -16,6 +16,12 @@
   //   • имя remote «yandexdisk» фиксировано (меняется только подпапка);
   //   • токен НИКОГДА не отображается — только флаг token_configured.
   //
+  // Папки-исключения («Папки для исключения из синхронизации» в окне «Настройка папки»):
+  // список правится здесь, но проверяет и хранит его ТОЛЬКО обёртка (get-exclude /
+  // set-exclude / list-dirs через settings.cgi). Защита от случайных правок: удаление пункта
+  // требует отдельного подтверждения, а сохранение изменённого списка — итогового окна со
+  // списком «что исключаем / что возвращаем» (+ подтверждение отмены несохранённых правок).
+  //
   // Объём v1 (MVP, design/spec.md §6,§7): одна папка («+» неактивна при наличии
   // папки), Tier 1 подключения (вставка JSON-токена), Опция A расписания (ручная
   // задача в Планировщике задач DSM). Approval-gated и показываются НЕАКТИВНЫМИ с
@@ -124,6 +130,26 @@
     return data;
   }
 
+  // Лёгкая клиентская нормализация пути исключения: зеркало rel_path_under() из common.sh,
+  // нужное только для сравнения со списком и мгновенных подсказок (окончательную проверку
+  // делает обёртка). Возвращает путь ОТНОСИТЕЛЬНО папки синхронизации, "" (сама папка) или
+  // null (вне папки / «..»).
+  function normRel(p, base) {
+    let s = String(p == null ? "" : p).trim().replace(/\/{2,}/g, "/");
+    if (s.charAt(0) === "/") {
+      if (s.replace(/\/+$/, "") === base) return "";
+      if (s.indexOf(base + "/") !== 0) return null;
+      s = s.slice(base.length + 1);
+    }
+    const out = [];
+    for (const c of s.split("/")) {
+      if (c === "" || c === ".") continue;
+      if (c === "..") return null;
+      out.push(c);
+    }
+    return out.join("/");
+  }
+
   // Разбор человекочитаемого вывода status.cgi (формат — контракт sync_state_line()
   // в common.sh, golden test/golden/status-configured.txt). Достаём время, строки
   // status/result и счётчики; «ещё не выполнялась» => neverRun.
@@ -215,6 +241,13 @@
         saving: false,
         tokenSaving: false,
         syncCmd: SYNC_CMD,
+        // Папки-исключения: saved — как хранит обёртка (относительные пути); rows — редактируемые
+        // строки формы (абсолютные пути); loadError блокирует правку (иначе пустой список мог бы
+        // затереть сохранённый).
+        excl: { saved: [], rows: [], max: 200, nextId: 1, loadError: "" },
+        // Окно обзора папок (внутри папки синхронизации) и окно подтверждения.
+        picker: { open: false, rowId: null, cwd: "", dirs: [], loading: false, error: "" },
+        confirmBox: null,   // null | { kind: 'save', dir, remote, added[], removed[] } | { kind: 'discard' }
       };
     },
     computed: {
@@ -239,6 +272,51 @@
       addTitle() {
         return this.hasFolder ? "В этой версии поддерживается одна папка" : "Добавить папку";
       },
+
+      // ── Папки-исключения ────────────────────────────────────────────────────
+      exclBase() { return (this.config.dir || "").replace(/\/+$/, ""); },
+      // Правка доступна только для СОХРАНЁННОЙ папки (исключения хранятся относительно неё).
+      exclEditable() {
+        return this.dialogMode === "edit" && this.hasFolder && !this.excl.loadError &&
+               (this.form.dir || "").trim() === this.config.dir;
+      },
+      exclItems() {
+        return this.excl.rows
+          .filter(r => r.path.trim() !== "")
+          .map(r => ({ row: r, rel: normRel(r.path, this.exclBase) }));
+      },
+      exclRowErrs() {
+        const m = {};
+        for (const it of this.exclItems) {
+          if (it.rel === null) m[it.row.id] = "Путь должен быть внутри папки синхронизации и не содержать «..».";
+          else if (it.rel === "") m[it.row.id] = "Нельзя исключить саму папку синхронизации.";
+        }
+        return m;
+      },
+      // Уникальные корректные относительные пути в порядке ввода.
+      exclCurrent() {
+        const seen = {}, out = [];
+        for (const it of this.exclItems) {
+          if (it.rel && !seen[it.rel]) { seen[it.rel] = 1; out.push(it.rel); }
+        }
+        return out;
+      },
+      exclTooMany() { return this.exclCurrent.length > this.excl.max; },
+      exclHasError() { return Object.keys(this.exclRowErrs).length > 0 || this.exclTooMany; },
+      exclDiff() {
+        const cur = this.exclCurrent, old = this.excl.saved;
+        return {
+          added: cur.filter(x => old.indexOf(x) < 0),
+          removed: old.filter(x => cur.indexOf(x) < 0),
+        };
+      },
+      exclDirty() {
+        return this.exclEditable && (this.exclDiff.added.length > 0 || this.exclDiff.removed.length > 0);
+      },
+      exclCountLabel() {
+        if (this.excl.loadError) return "—";
+        return this.excl.saved.length ? String(this.excl.saved.length) : "нет";
+      },
     },
     mounted() {
       this.loadAll();
@@ -249,7 +327,9 @@
         this.loading = true;
         this.error = null;
         try {
-          const [cfg, statusText] = await Promise.all([settingsGet("get-config"), getText("status.cgi")]);
+          const [cfg, statusText] = await Promise.all([
+            settingsGet("get-config"), getText("status.cgi"), this.loadExclude(),
+          ]);
           this.config = {
             dir: cfg.dir || "",
             remote: cfg.remote || "yandexdisk:",
@@ -265,6 +345,18 @@
           this.error = (e && e.message) || "Не удалось загрузить состояние";
         } finally {
           this.loading = false;
+        }
+      },
+      // Список папок-исключений из обёртки. Не бросает: при сбое (в т.ч. старая обёртка без
+      // подкоманды) фиксируем loadError — правка списка тогда недоступна, дашборд живёт.
+      async loadExclude() {
+        try {
+          const d = await settingsGet("get-exclude");
+          this.excl.saved = Array.isArray(d.exclude) ? d.exclude : [];
+          if (d.max > 0) this.excl.max = d.max;
+          this.excl.loadError = "";
+        } catch (e) {
+          this.excl.loadError = (e && e.message) || "Не удалось загрузить список исключений";
         }
       },
       // Владелец локальной папки — справочная строка карточки «Папка». Достаём
@@ -298,7 +390,20 @@
       },
 
       // ── Модалки ────────────────────────────────────────────────────────────
-      closeModal() { this.modal = null; },
+      closeModal() {
+        this.modal = null;
+        this.picker.open = false;
+        this.confirmBox = null;
+      },
+      // Закрытие ДИАЛОГА настройки (✕, «Отмена», клик по фону): при несохранённых правках списка
+      // исключений просим подтвердить отказ от них, чтобы случайный клик не стёр ввод.
+      requestClose() {
+        if (this.modal === "dialog" && this.exclDirty) {
+          this.confirmBox = { kind: "discard" };
+          return;
+        }
+        this.closeModal();
+      },
       async openLog() {
         this.modal = "log";
         this.logText = "Загрузка…";
@@ -339,6 +444,9 @@
         this.saving = false;
         this.tokenSaving = false;
         this.folderCheck = { checking: false, checked: false, exists: false, writable: false, owner: "" };
+        this.picker.open = false;
+        this.confirmBox = null;
+        this.resetExclRows();
         if (mode === "edit" && this.hasFolder) {
           this.form = {
             dir: this.config.dir,
@@ -392,10 +500,74 @@
           this.tokenSaving = false;
         }
       },
-      // Сохранить: set-folder, затем (если введён токен) set-token. Лёгкая
-      // клиентская валидация зеркалит правила обёртки (validate_dir/validate_remote)
-      // для мгновенного отклика; окончательный отказ — всё равно от обёртки.
-      async save() {
+      // ── Папки-исключения: строки списка ─────────────────────────────────────
+      // Строки формы собираются из сохранённого списка: относительные пути обёртки показываем
+      // пользователю абсолютными (так их проще читать и выбирать), обратно уходят любыми.
+      newExclRow(path) { return { id: this.excl.nextId++, path: path, confirmDel: false }; },
+      resetExclRows() {
+        const base = this.exclBase;
+        this.excl.rows = this.excl.saved.map(rel => this.newExclRow(base + "/" + rel));
+      },
+      addExclRow() {
+        if (this.excl.rows.length >= this.excl.max) return;
+        this.excl.rows.push(this.newExclRow(""));
+      },
+      // Удаление непустого пункта — только через отдельное подтверждение (защита от случайного
+      // клика: убранная папка снова попадёт в синхронизацию). Пустую строку убираем сразу.
+      askDelRow(row) {
+        if (row.path.trim() === "") { this.delRow(row); return; }
+        row.confirmDel = true;
+      },
+      cancelDelRow(row) { row.confirmDel = false; },
+      delRow(row) {
+        const i = this.excl.rows.indexOf(row);
+        if (i >= 0) this.excl.rows.splice(i, 1);
+      },
+
+      // ── Папки-исключения: обзор папок (только внутри папки синхронизации) ─────
+      openPicker(row) {
+        this.picker = { open: true, rowId: row.id, cwd: "", dirs: [], loading: true, error: "" };
+        this.pickerLoad(normRel(row.path, this.exclBase) || "", true);
+      },
+      // Если папка строки ещё не существует (rel не открылась) — начинаем с корня, а не с ошибки.
+      async pickerLoad(rel, fallback) {
+        this.picker.loading = true;
+        this.picker.error = "";
+        let r = null, err = "";
+        try { r = await settingsPost("list-dirs", rel); }
+        catch (e) { err = (e && e.message) || "Не удалось получить список папок"; }
+        if (!r && fallback && rel) return this.pickerLoad("", false);
+        this.picker.loading = false;
+        if (r) { this.picker.cwd = r.cwd || ""; this.picker.dirs = r.dirs || []; }
+        else { this.picker.dirs = []; this.picker.error = err; }
+      },
+      pickerSub(name) { return this.picker.cwd ? this.picker.cwd + "/" + name : name; },
+      pickerEnter(name) { this.pickerLoad(this.pickerSub(name), false); },
+      pickerUp() { this.pickerLoad(this.picker.cwd.split("/").slice(0, -1).join("/"), false); },
+      pickerApply(rel) {
+        const row = this.excl.rows.find(r => r.id === this.picker.rowId);
+        if (row && rel) row.path = this.exclBase + "/" + rel;
+        this.picker.open = false;
+      },
+      pickerChooseSub(name) { this.pickerApply(this.pickerSub(name)); },
+      pickerChooseCurrent() { this.pickerApply(this.picker.cwd); },
+      closePicker() { this.picker.open = false; },
+
+      // Подтверждение: «save» — применить запись (со списком изменений), «discard» — закрыть диалог
+      // без сохранения правок списка.
+      confirmOk() {
+        const c = this.confirmBox;
+        this.confirmBox = null;
+        if (!c) return;
+        if (c.kind === "save") this.doSave(c.dir, c.remote);
+        else this.closeModal();
+      },
+
+      // Сохранить: set-folder, затем (если введён токен) set-token, затем (если список изменён)
+      // set-exclude. Лёгкая клиентская валидация зеркалит правила обёртки (validate_dir/
+      // validate_remote/rel_path_under) для мгновенного отклика; окончательный отказ — всё равно
+      // от обёртки. Изменённый список пишется ТОЛЬКО после итогового подтверждения.
+      save() {
         this.formError = null;
         this.fieldErr = { dir: "", remote: "", token: "" };
         const dir = (this.form.dir || "").trim();
@@ -408,12 +580,31 @@
           this.fieldErr.remote = "Формат: NAME: или NAME:/подпапка (например, yandexdisk:/Backup).";
           return;
         }
+        if (this.exclEditable && this.exclHasError) {
+          this.formError = this.exclTooMany
+            ? "Слишком много папок в списке исключений (максимум " + this.excl.max + ")."
+            : "Исправьте ошибки в списке папок для исключения.";
+          return;
+        }
+        if (this.exclDirty) {
+          this.confirmBox = {
+            kind: "save", dir: dir, remote: remote,
+            added: this.exclDiff.added.slice(), removed: this.exclDiff.removed.slice(),
+          };
+          return;
+        }
+        this.doSave(dir, remote);
+      },
+      async doSave(dir, remote) {
+        const exclChanged = this.exclDirty;
+        const exclBody = this.exclCurrent.join("\n");
         this.saving = true;
         try {
           await settingsPost("set-folder", dir + "\n" + remote + "\n" + (this.form.cleanThumbs ? "1" : "0"));
           if (this.form.showToken && this.form.token.trim() !== "") {
             await settingsPost("set-token", this.form.token);
           }
+          if (exclChanged) await settingsPost("set-exclude", exclBody);
           await this.loadAll();
           this.closeModal();
         } catch (e) {
@@ -576,6 +767,7 @@
                     <div class="yd-card-title">Настройки синхронизации</div>
                     <div class="yd-kv"><span class="k">Удалённый ресурс</span><span class="v">{{ config.remote }}</span></div>
                     <div class="yd-kv"><span class="k">Чистка thumbs</span><span class="v">{{ config.clean_thumbs === '1' ? 'Вкл.' : 'Выкл.' }}</span></div>
+                    <div class="yd-kv"><span class="k">Исключено из синхронизации</span><span class="v">{{ exclCountLabel }}</span></div>
                     <div class="yd-kv"><span class="k">Расписание</span><span class="v">{{ scheduleLabel }}</span></div>
                     <div class="yd-kv"><span class="k">Последний результат</span><span class="v">{{ lastResultLine }}</span></div>
                     <div class="yd-card-foot">
@@ -587,11 +779,11 @@
             </div>
 
             <!-- ───── Модалка: диалог добавления/редактирования ───── -->
-            <div v-if="modal === 'dialog'" class="yd-overlay" @click.self="closeModal">
+            <div v-if="modal === 'dialog'" class="yd-overlay" @click.self="requestClose">
               <div class="yd-modal">
                 <div class="yd-modal-head">
                   <span>{{ dialogMode === 'edit' ? 'Настройка папки' : 'Добавить папку' }}</span>
-                  <button class="x" @click="closeModal">✕</button>
+                  <button class="x" @click="requestClose">✕</button>
                 </div>
                 <div class="yd-modal-body">
                   <div class="yd-form-err" v-if="formError">{{ formError }}</div>
@@ -641,6 +833,53 @@
                     </label>
                   </div>
 
+                  <!-- Папки для исключения из синхронизации -->
+                  <div class="yd-section-title">Папки для исключения из синхронизации</div>
+                  <div class="yd-hint" v-if="dialogMode !== 'edit'">
+                    Список исключений станет доступен после сохранения папки синхронизации.
+                  </div>
+                  <div class="yd-hint yd-bad-hint" v-else-if="excl.loadError">
+                    Не удалось загрузить список исключений ({{ excl.loadError }}), поэтому править его сейчас нельзя.
+                  </div>
+                  <div class="yd-hint" v-else-if="!exclEditable">
+                    Папка синхронизации изменена — сначала сохраните её, затем настройте исключения
+                    (они хранятся относительно сохранённой папки).
+                  </div>
+                  <div v-else class="yd-excl">
+                    <div class="yd-hint" style="margin:0 0 10px">
+                      Эти папки не синхронизируются с Яндекс Диском в обе стороны. Файлы в них остаются как есть — и
+                      на NAS, и на Диске. Папку можно выбрать кнопкой «Обзор» или вписать путь вручную
+                      (даже если папки ещё нет) — в пределах <code>{{ exclBase }}</code>.
+                    </div>
+                    <div class="yd-hint" v-if="!excl.rows.length">Список пуст — синхронизируются все папки.</div>
+                    <div class="yd-excl-row" v-for="row in excl.rows" :key="row.id">
+                      <div class="yd-inline" v-if="!row.confirmDel">
+                        <input type="text" v-model="row.path" :placeholder="exclBase + '/…'" spellcheck="false">
+                        <button class="yd-btn yd-btn-secondary" title="Выбрать папку в структуре папок" @click="openPicker(row)">
+                          <yd-icon name="folder"></yd-icon> Обзор…
+                        </button>
+                        <button class="yd-icon-btn danger" title="Убрать из списка" @click="askDelRow(row)">
+                          <yd-icon name="trash"></yd-icon>
+                        </button>
+                      </div>
+                      <div class="yd-excl-confirm" v-else>
+                        <span>Убрать <code>{{ row.path }}</code> из исключений? Папка снова начнёт синхронизироваться.</span>
+                        <button class="yd-btn yd-btn-primary" @click="delRow(row)">Убрать</button>
+                        <button class="yd-btn yd-btn-secondary" @click="cancelDelRow(row)">Оставить</button>
+                      </div>
+                      <div class="yd-field-err" v-if="exclRowErrs[row.id]">{{ exclRowErrs[row.id] }}</div>
+                    </div>
+                    <div class="yd-field-err" v-if="exclTooMany">Слишком много папок — максимум {{ excl.max }}.</div>
+                    <div class="yd-inline-between">
+                      <button class="yd-btn yd-btn-secondary" :disabled="excl.rows.length >= excl.max" @click="addExclRow">
+                        <yd-icon name="plus"></yd-icon> Добавить папку
+                      </button>
+                    </div>
+                    <div class="yd-hint yd-warn-hint" v-if="exclDirty">
+                      Список изменён: +{{ exclDiff.added.length }} / −{{ exclDiff.removed.length }}. Изменения вступят в силу после «Сохранить» и подтверждения.
+                    </div>
+                  </div>
+
                   <!-- Подключение к Яндекс Диску (Tier 1) -->
                   <div class="yd-section-title">Подключение к Яндекс Диску</div>
                   <div class="yd-connected-box" v-if="dialogMode === 'edit' && connected && !form.showToken">
@@ -680,10 +919,77 @@
                     <span class="yd-pill">вне MVP</span></label>
                 </div>
                 <div class="yd-modal-foot">
-                  <button class="yd-btn yd-btn-secondary" @click="closeModal">Отмена</button>
+                  <button class="yd-btn yd-btn-secondary" @click="requestClose">Отмена</button>
                   <button class="yd-btn yd-btn-primary" :disabled="saving" @click="save">
                     {{ saving ? 'Сохранение…' : 'Сохранить' }}
                   </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ───── Окно обзора: выбор папки для исключения (поверх диалога) ───── -->
+            <div v-if="picker.open" class="yd-overlay top" @click.self="closePicker">
+              <div class="yd-modal">
+                <div class="yd-modal-head">
+                  <span>Выбор папки для исключения</span>
+                  <button class="x" @click="closePicker">✕</button>
+                </div>
+                <div class="yd-modal-body">
+                  <div class="yd-picker-path">
+                    <button class="yd-btn yd-btn-secondary" title="На уровень выше" :disabled="!picker.cwd || picker.loading" @click="pickerUp">↑ Вверх</button>
+                    <code>{{ exclBase }}{{ picker.cwd ? '/' + picker.cwd : '' }}</code>
+                  </div>
+                  <div class="yd-hint" v-if="picker.loading">Загрузка…</div>
+                  <div class="yd-field-err" v-else-if="picker.error">
+                    {{ picker.error }} Путь можно вписать вручную.
+                  </div>
+                  <div class="yd-hint" v-else-if="!picker.dirs.length">В этой папке нет вложенных папок.</div>
+                  <div class="yd-picker-list" v-else>
+                    <div class="yd-picker-item" v-for="d in picker.dirs" :key="d">
+                      <a class="yd-picker-name" title="Открыть" @click="pickerEnter(d)"><yd-icon name="folder"></yd-icon> {{ d }}</a>
+                      <button class="yd-btn yd-btn-secondary" @click="pickerChooseSub(d)">Выбрать</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="yd-modal-foot">
+                  <button class="yd-btn yd-btn-secondary" @click="closePicker">Отмена</button>
+                  <button class="yd-btn yd-btn-primary" :disabled="!picker.cwd" @click="pickerChooseCurrent">Выбрать эту папку</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ───── Подтверждение: сохранение изменённого списка / отмена правок ───── -->
+            <div v-if="confirmBox" class="yd-overlay top" @click.self="confirmBox = null">
+              <div class="yd-modal">
+                <div class="yd-modal-head">
+                  <span>{{ confirmBox.kind === 'save' ? 'Подтвердите изменение списка исключений' : 'Отменить изменения?' }}</span>
+                  <button class="x" @click="confirmBox = null">✕</button>
+                </div>
+                <div class="yd-modal-body" v-if="confirmBox.kind === 'save'">
+                  <div v-if="confirmBox.added.length">
+                    <div class="yd-confirm-h">Перестанут синхронизироваться:</div>
+                    <ul class="yd-confirm-list"><li v-for="p in confirmBox.added" :key="'a' + p">{{ exclBase + '/' + p }}</li></ul>
+                    <div class="yd-hint">Файлы в этих папках останутся как есть — и на NAS, и на Яндекс Диске.</div>
+                  </div>
+                  <div v-if="confirmBox.removed.length">
+                    <div class="yd-confirm-h">Вернутся в синхронизацию:</div>
+                    <ul class="yd-confirm-list"><li v-for="p in confirmBox.removed" :key="'r' + p">{{ exclBase + '/' + p }}</li></ul>
+                    <div class="yd-hint yd-warn-hint">
+                      Содержимое этих папок на NAS и на Диске будет объединено. Если файл изменён с обеих сторон,
+                      версия с NAS заменит версию на Диске.
+                    </div>
+                  </div>
+                  <div class="yd-hint">
+                    Следующая синхронизация выполнит полную пересинхронизацию (<code>--resync</code>) — это может занять
+                    больше времени. Файлы при этом не удаляются.
+                  </div>
+                </div>
+                <div class="yd-modal-body" v-else>
+                  Несохранённые изменения списка папок для исключения (+{{ exclDiff.added.length }} / −{{ exclDiff.removed.length }}) будут потеряны.
+                </div>
+                <div class="yd-modal-foot">
+                  <button class="yd-btn yd-btn-secondary" @click="confirmBox = null">{{ confirmBox.kind === 'save' ? 'Назад' : 'Остаться' }}</button>
+                  <button class="yd-btn yd-btn-primary" @click="confirmOk">{{ confirmBox.kind === 'save' ? 'Применить' : 'Отменить изменения' }}</button>
                 </div>
               </div>
             </div>

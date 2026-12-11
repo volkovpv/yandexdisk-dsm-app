@@ -112,7 +112,16 @@ maybe_clean_local() {
 #                      log had "stopped updating". INFO records transfers and the
 #                      per-run "Bisync successful" summary; rotate_log keeps it bounded.
 # --transfers/--checkers : gentle on the 1 GB RAM of DS124.
+# User exclusions (exclude.list, set in the UI) are appended as `--exclude /<dir>/**`
+# pairs AFTER the fixed masks, which are never dropped. exclude_flag_lines prints one
+# argv token per line; splitting on newline only (noglob) keeps spaces and [ ] * ? in a
+# folder name inside a single word. An excluded folder is not synced in either direction.
 _bisync() {
+    _bs_rs="${1:-}"
+    _bs_ifs=$IFS; IFS="$NL"; set -f
+    # shellcheck disable=SC2046
+    set -- $(exclude_flag_lines "$LOCAL")
+    IFS=$_bs_ifs; set +f
     "$RCLONE" bisync "$LOCAL" "$REMOTE" \
         --config "$RCLONE_CONF" \
         --log-file "$RCLONE_LOG" --log-format date,time -v \
@@ -121,7 +130,7 @@ _bisync() {
         --check-sync=false --transfers 2 --checkers 4 \
         --exclude "#recycle/**" --exclude "@eaDir/**" --exclude "#snapshot/**" \
         --exclude "@tmp/**" --exclude ".DS_Store" --exclude "Thumbs.db" \
-        ${1:+"$1"}
+        "$@" ${_bs_rs:+"$_bs_rs"}
 }
 
 # Count files transferred in the most recent run = the RCLONE_LOG region after the
@@ -153,16 +162,34 @@ write_sync_state() {
         "$1" "$(_now)" "$2" "$_cnt_sent" "$_cnt_recv" "$_cnt_mod" "$_cnt_del" > "$STATE_FILE"
 }
 
+# Record that the bisync baseline was just (re)built with the CURRENT exclusion list.
+mark_resynced() {
+    touch "$RESYNC_MARK"
+    printf '%s\n' "$_xsig" > "$EXCLUDE_APPLIED" 2>/dev/null
+    return 0
+}
+
 run_bisync() {
     mkdir -p "$VAR_DIR" "$LOG_DIR" 2>/dev/null
     rotate_log "$RCLONE_LOG"          # keep rclone.log bounded on the 1 GB DS124
     # Stamp the start of every run so the log always shows recent activity, even when
     # rclone has nothing to report. rclone appends after this header (--log-file is O_APPEND).
     { [ -s "$RCLONE_LOG" ] && echo ""; printf '===== sync started %s =====\n' "$(_now)"; } >> "$RCLONE_LOG"
-    # First run / no baseline: establish it with --resync.
-    if [ ! -f "$RESYNC_MARK" ]; then
+    # The exclusion list differs from the one the baseline was built with: bisync would see
+    # every newly excluded file as deleted on BOTH sides (safety abort "too many deletes")
+    # and every un-excluded one as a conflict. Re-baseline once with --resync instead (it only
+    # copies what is missing; nothing is deleted). Retried on every run until it succeeds.
+    _xsig=$(exclude_signature "$LOCAL")
+    _need_resync=0
+    [ -f "$RESYNC_MARK" ] || _need_resync=1
+    if [ "$_xsig" != "$(cat "$EXCLUDE_APPLIED" 2>/dev/null)" ]; then
+        _need_resync=1
+        echo "[exclude] excluded-folder list changed - re-baselining with --resync" >> "$RCLONE_LOG"
+    fi
+    # First run / no baseline / changed exclusions: establish it with --resync.
+    if [ "$_need_resync" -eq 1 ]; then
         if _bisync --resync; then
-            touch "$RESYNC_MARK"; write_sync_state idle ok; maybe_clean_local; return 0
+            mark_resynced; write_sync_state idle ok; maybe_clean_local; return 0
         else
             write_sync_state error resync-failed; return 1
         fi
@@ -176,7 +203,7 @@ run_bisync() {
        { printf '%s\n' "$_out"; tail -n 100 "$RCLONE_LOG" 2>/dev/null; } \
          | grep -qiE 'cannot find prior|Must run --resync'; then
         echo "[auto-recover] prior listings lost — re-running with --resync"
-        if _bisync --resync; then touch "$RESYNC_MARK"; _rc=0; else _rc=1; fi
+        if _bisync --resync; then mark_resynced; _rc=0; else _rc=1; fi
     fi
     if [ "$_rc" -eq 0 ]; then write_sync_state idle ok; maybe_clean_local
     else write_sync_state error "rc=$_rc"; fi
@@ -369,6 +396,55 @@ case "${1:-}" in
         exit 0
         ;;
 
+    get-exclude)
+        # UI: сохранённый список папок-исключений как `exclude=<путь отн. папки синхронизации>`
+        # (только чтение) + `max=` — предел числа записей. Нет файла => пустой список.
+        echo "max=$EXCLUDE_MAX"
+        [ ! -f "$EXCLUDE_FILE" ] || sed -n 's/^\(..*\)$/exclude=\1/p' "$EXCLUDE_FILE"
+        exit 0
+        ;;
+
+    set-exclude)
+        # UI «Папки для исключения из синхронизации»: stdin = записи по одной в строке
+        # (абсолютный путь внутри папки синхронизации или относительный). Список проверяется
+        # и нормализуется ЦЕЛИКОМ (exclude_normalize_stdin): при любой ошибке rc=2 и файл НЕ
+        # тронут. Пустой stdin очищает список. Запись атомарна. Следующий sync сам пересоберёт
+        # базу (--resync) — см. run_bisync.
+        [ -n "$LOCAL" ] || { echo "Error: set the sync folder first (set-folder)" >&2; exit 2; }
+        _xlist=$(exclude_normalize_stdin "$LOCAL") || exit 2
+        { [ -z "$_xlist" ] || printf '%s\n' "$_xlist"; } | write_cfg_atomic "$EXCLUDE_FILE" 0644 \
+            || { echo "Error: could not write the exclusion list" >&2; exit 1; }
+        echo "OK: $(printf '%s' "$_xlist" | grep -c '') excluded folder(s) saved"
+        exit 0
+        ;;
+
+    list-dirs)
+        # UI-обзор папок: непосредственные подпапки <path> (абсолютный путь внутри папки
+        # синхронизации либо относительный; пусто = сама папка синхронизации). Вывод: `cwd=<отн.
+        # путь>` и `sub=<имя>` по строке. Выше папки синхронизации не выйти: ".."/внешние пути
+        # отвергаются, а итог проверяется по ФИЗИЧЕСКОМУ пути (pwd -P) — симлинк наружу не
+        # раскроет чужую структуру. Симлинки на каталоги не показываются (bisync их не ходит).
+        [ -n "$LOCAL" ] || { echo "Error: set the sync folder first (set-folder)" >&2; exit 2; }
+        _root=$(cd "$LOCAL" 2>/dev/null && pwd -P) \
+            || { echo "Error: the sync folder does not exist yet" >&2; exit 2; }
+        _rel=$(rel_path_under "$LOCAL" "${2:-}") \
+            || { echo "Error: path must be inside the sync folder" >&2; exit 2; }
+        _cur=$(cd "$LOCAL/$_rel" 2>/dev/null && pwd -P) \
+            || { echo "Error: not a folder: $_rel" >&2; exit 2; }
+        case "$_cur/" in
+            "${_root%/}"/*) true ;;
+            *) echo "Error: path must be inside the sync folder" >&2; exit 2 ;;
+        esac
+        printf 'cwd=%s\n' "$_rel"
+        {
+            for _p in "$_cur"/* "$_cur"/.[!.]* "$_cur"/..?*; do
+                { [ -d "$_p" ] && [ ! -L "$_p" ]; } || continue
+                printf 'sub=%s\n' "${_p##*/}"
+            done
+        } | LC_ALL=C sort
+        exit 0
+        ;;
+
     check-folder)
         # UI: существует ли <dir>, является ли он каталогом с правом записи, и владелец —
         # чтобы форма показала подсказку про права общей папки (§1) БЕЗ SSH. Только чтение
@@ -410,7 +486,9 @@ case "${1:-}" in
     *)
         echo "Usage: yandex-disk {sync|status|setup|diag|version|rclone <args...>}"
         echo "       yandex-disk {set-folder <dir> [remote] [clean_thumbs]|set-token|get-config|check-folder <dir>}"
-        echo "  set-folder/set-token/get-config/check-folder back the DSM UI (no SSH); set-token reads token JSON from stdin."
+        echo "       yandex-disk {get-exclude|set-exclude|list-dirs [path]}"
+        echo "  set-folder/set-token/get-config/check-folder/get-exclude/set-exclude/list-dirs back the DSM UI (no SSH);"
+        echo "  set-token reads token JSON from stdin; set-exclude reads one folder per line from stdin."
         echo "Periodic sync is configured in DSM Task Scheduler (runs 'yandex-disk sync')."
         exit 1
         ;;

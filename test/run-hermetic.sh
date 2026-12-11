@@ -883,6 +883,337 @@ t45_settings_via_webman_symlink() {
     ok "settings.cgi через webman-симлинк (без YD_BIN): YD_BIN резолвится (pwd -P), конфиг прочитан"
 }
 
+# --- Папки для исключения из синхронизации (exclude.list) -------------------
+# Подготовить изолированный настроенный пакет с папкой синхронизации ($1 — префикс).
+# Задаёт h/v/loc/conf/exf (их же читают scgi() и ydx()).
+excl_env() {
+    h="$WORK/$1home"; v="$WORK/$1var"; loc="$WORK/$1local"; conf="$h/.config/rclone/rclone.conf"
+    exf="$h/.config/yandex-disk/exclude.list"
+    rm -rf "$h" "$v" "$loc"
+    mkdir -p "$h/.config/rclone" "$h/.config/yandex-disk" "$v" "$loc"
+    printf '[yandexdisk]\ntype = yandex\n' > "$conf"
+    printf 'dir="%s"\nremote="yandexdisk:"\n' "$loc" > "$h/.config/yandex-disk/config.cfg"
+}
+
+# Обёртка в окружении excl_env(); stdin/аргументы проходят как есть.
+ydx() { YD_HOME="$h" YD_VAR="$v" YD_RCLONE_CONF="$conf" sh "$YD" "$@"; }
+
+# Есть ли в файле аргументов bisync пара «--exclude <шаблон>» ($1 файл, $2 шаблон)?
+# Шаблон — через ENVIRON, а не awk -v: -v обрабатывает обратные слэши (\[ -> [).
+has_pair() {
+    WANT="$2" awk 'prev=="--exclude" && $0==ENVIRON["WANT"] {f=1} {prev=$0} END{exit f?0:1}' "$1"
+}
+
+t46_rel_path_under() {
+    T=T46
+    rp() { common_probe rel_path_under "$@"; }
+    chk() {
+        _o=$(rp "$1" "$2") || fail "rel_path_under '$1' '$2': rc!=0, ожидался 0"
+        [ "$_o" = "$3" ] || fail "rel_path_under '$1' '$2' => '$_o', ожидалось '$3'"
+    }
+    bad() {
+        if rp "$1" "$2" >/dev/null 2>&1; then fail "rel_path_under '$1' '$2' принят (ожидался отказ rc=1)"; fi
+    }
+    chk /v/d /v/d/a/b a/b
+    chk /v/d/ 'a//b/./c/' a/b/c
+    chk /v/d /v/d ''
+    chk /v/d /v/d/ ''
+    chk /v/d . ''
+    chk /v/d '/v/d/Мои фото/2020' 'Мои фото/2020'
+    # Глоб-символы НЕ раскрываются оболочкой (noglob): '*' в cwd=корень репо нашёл бы файлы.
+    chk /v/d '*' '*'
+    chk /v/d 'x[1]?' 'x[1]?'
+    bad /v/d /v/other          # абсолютный путь вне папки
+    bad /v/d /v/dd/x           # общий префикс без границы каталога
+    bad /v/d ../x
+    bad /v/d 'a/../b'
+    bad /v/d /v/d/../x         # «..» внутри абсолютного пути под папкой
+    bad '' a                   # папка синхронизации неизвестна
+    bad / a                    # корень ФС как папка синхронизации не поддерживается
+    bad /v/d "$(printf 'a\nb')"
+    bad /v/d "$(printf 'a\rb')"
+    ok "rel_path_under: нормализация (// ./ хвост /), корень='', юникод, noglob; вне папки/префикс-ловушка/../ /пустой dir/CR/LF => rc 1"
+}
+
+t47_glob_escape() {
+    T=T47
+    [ "$(common_probe glob_escape 'Photos [2020]')" = 'Photos \[2020\]' ] || fail "[ ] не экранированы"
+    [ "$(common_probe glob_escape 'a*b?c{d}e\f')" = 'a\*b\?c\{d\}e\\f' ] || fail "* ? { } \\ не экранированы"
+    [ "$(common_probe glob_escape 'Мои фото 2020')" = 'Мои фото 2020' ] || fail "обычное имя искажено"
+    [ "$(common_probe glob_escape '')" = '' ] || fail "пустая строка искажена"
+    ok "glob_escape: [ ] * ? { } \\ экранируются, пробелы/кириллица — нет"
+}
+
+t48_exclude_normalize() {
+    T=T48
+    cm="$ROOT/spk/package/common.sh"
+    en() { common_probe exclude_normalize_stdin /v/d; }
+    # (a) нормализация, дедуп, пустые строки, последняя строка без перевода строки.
+    out=$(printf '%s\n' '/v/d/a/b' 'c//d/' '' 'a/b' 'Мои фото' | en) || fail "валидный список: rc=$?"
+    [ "$out" = "$(printf 'a/b\nc/d\nМои фото')" ] || fail "нормализация/дедуп: '$out'"
+    out=$(printf 'a\nb' | en) || fail "без финального LF: rc=$?"
+    [ "$out" = "$(printf 'a\nb')" ] || fail "без финального LF: '$out'"
+    # (b) пустой ввод => rc 0, пустой вывод.
+    out=$(printf '' | en) || fail "пустой ввод: rc=$?"
+    [ -z "$out" ] || fail "пустой ввод дал вывод: '$out'"
+    # (c) плохая запись посреди списка => rc 1, имя записи в stderr, stdout пуст (всё-или-ничего).
+    rc=0; out=$(printf 'ok\n../evil\nok2\n' | common_probe exclude_normalize_stdin /v/d 2>"$WORK/t48err") || rc=$?
+    [ "$rc" = 1 ] || fail "плохая запись: rc=$rc, ожидался 1"
+    [ -z "$out" ] || fail "при ошибке в stdout попал частичный список: '$out'"
+    grep -qF '../evil' "$WORK/t48err" || fail "в stderr нет имени плохой записи: $(cat "$WORK/t48err")"
+    # (d) сама папка синхронизации — нельзя.
+    rc=0; out=$(printf '/v/d\n' | common_probe exclude_normalize_stdin /v/d 2>&1) || rc=$?
+    [ "$rc" = 1 ] || fail "корень папки синхронизации: rc=$rc, ожидался 1"
+    case "$out" in *"sync folder itself"*) ;; *) fail "нет понятного сообщения про корень: $out";; esac
+    # (e) предел числа записей: ровно на пределе — можно, на одну больше — нельзя.
+    out=$(printf 'a\nb\n' | YD_EXCLUDE_MAX=2 sh -c '. "$1"; exclude_normalize_stdin /v/d' probe "$cm") \
+        || fail "ровно EXCLUDE_MAX записей должно приниматься: rc=$?"
+    rc=0; out=$(printf 'a\nb\nc\n' | YD_EXCLUDE_MAX=2 sh -c '. "$1"; exclude_normalize_stdin /v/d' probe "$cm" 2>&1) || rc=$?
+    [ "$rc" = 1 ] || fail "EXCLUDE_MAX+1: rc=$rc, ожидался 1"
+    case "$out" in *"too many"*) ;; *) fail "нет сообщения 'too many': $out";; esac
+    ok "exclude_normalize_stdin: нормализация+дедуп+пустые строки; плохая запись/корень/превышение предела => rc 1, stdout пуст"
+}
+
+t49_exclude_roundtrip() {
+    T=T49
+    excl_env t49
+    # (a) по умолчанию список пуст; max отдаётся для UI (и берётся из YD_EXCLUDE_MAX).
+    out=$(ydx get-exclude) || fail "get-exclude exit $?"
+    [ "$out" = "max=200" ] || fail "пустой список: '$out'"
+    out=$(YD_EXCLUDE_MAX=5 ydx get-exclude) || fail "get-exclude(max) exit $?"
+    [ "$out" = "max=5" ] || fail "max из YD_EXCLUDE_MAX: '$out'"
+    # (b) запись: абсолютный путь внутри папки, относительный, хвостовой «/», юникод.
+    out=$(printf '%s\n' "$loc/Photos [2020]" "Docs/" "Мои фото" | ydx set-exclude) || fail "set-exclude exit $?"
+    case "$out" in "OK: 3 excluded folder(s) saved") ;; *) fail "set-exclude: неожиданный вывод '$out'";; esac
+    [ "$(cat "$exf")" = "$(printf 'Photos [2020]\nDocs\nМои фото')" ] || fail "exclude.list: $(cat "$exf")"
+    perm=$(ls -l "$exf" | awk 'NR==1{print $1}')
+    case "$perm" in -rw-r--r--*) ;; *) fail "exclude.list режим не 0644: $perm";; esac
+    for tmpf in "$h/.config/yandex-disk"/.yd-write*; do
+        [ ! -e "$tmpf" ] || fail "остался временный файл записи: $tmpf"
+    done
+    out=$(ydx get-exclude) || fail "get-exclude exit $?"
+    [ "$out" = "$(printf 'max=200\nexclude=Photos [2020]\nexclude=Docs\nexclude=Мои фото')" ] || fail "get-exclude: '$out'"
+    # (c) set-folder перезаписывает config.cfg целиком — список (отдельный файл) переживает.
+    before=$(cat "$exf")
+    ydx set-folder "$loc" "yandexdisk:" 1 >/dev/null || fail "set-folder exit $?"
+    [ "$(cat "$exf")" = "$before" ] || fail "set-folder затёр exclude.list"
+    # (d) плохие записи: rc 2, список не тронут, имя записи в сообщении.
+    for badin in '../x' '/etc/passwd' "$loc" 'a/../../b'; do
+        rc=0; out=$(printf 'Good\n%s\n' "$badin" | ydx set-exclude 2>&1) || rc=$?
+        [ "$rc" = 2 ] || fail "'$badin': rc=$rc, ожидался 2"
+        [ "$(cat "$exf")" = "$before" ] || fail "'$badin': список изменён при отказе (не всё-или-ничего)"
+    done
+    case "$out" in *"a/../../b"*) ;; *) fail "в сообщении нет плохой записи: $out";; esac
+    # (e) пустой stdin очищает список.
+    printf '' | ydx set-exclude >/dev/null || fail "очистка: exit $?"
+    [ -f "$exf" ] && [ ! -s "$exf" ] || fail "после очистки exclude.list должен быть пустым файлом"
+    [ "$(ydx get-exclude)" = "max=200" ] || fail "после очистки get-exclude не пуст"
+    # (f) запись списка невозможна (каталог без прав) => exit 1. Под root chmod не действует — пропуск.
+    if [ "$(id -u)" != 0 ]; then
+        chmod 555 "$h/.config/yandex-disk"
+        rc=0; out=$(printf 'Docs\n' | ydx set-exclude 2>&1) || rc=$?
+        chmod 755 "$h/.config/yandex-disk"
+        [ "$rc" = 1 ] || fail "запись невозможна: rc=$rc, ожидался 1"
+        case "$out" in *"could not write"*) ;; *) fail "нет сообщения об ошибке записи: $out";; esac
+    fi
+    ok "set/get-exclude: нормализация+0644, set-folder не затирает список, плохая запись => rc 2 без изменений, очистка, ошибка записи => rc 1"
+}
+
+t50_exclude_in_bisync_args() {
+    T=T50
+    excl_env t50
+    ac="$WORK/t50args"
+    # (a) без списка — ровно 6 фиксированных масок (поведение до фичи не меняется).
+    FAKE_ARGS_FILE="$ac.0" ydx sync >/dev/null || fail "sync exit $?"
+    [ "$(grep -cxF -- '--exclude' "$ac.0")" = 6 ] || fail "без списка ожидалось ровно 6 --exclude"
+    # (b) со списком: каждая запись — пара «--exclude» + «/<экранированный путь>/**»; 6 масок на месте.
+    printf '%s\n' 'Photos [2020]' 'Мои фото/2020' 'a b/c' > "$exf"
+    FAKE_ARGS_FILE="$ac" ydx sync >/dev/null || fail "sync(список) exit $?"
+    [ "$(grep -cxF -- '--exclude' "$ac")" = 9 ] || fail "ожидалось 6+3 --exclude"
+    has_pair "$ac" '/Photos \[2020\]/**' || fail "нет пары для 'Photos [2020]' (скобки должны быть экранированы)"
+    has_pair "$ac" '/Мои фото/2020/**'   || fail "нет пары для юникод-пути"
+    has_pair "$ac" '/a b/c/**'           || fail "пробел в имени папки разбил аргумент"
+    for m in '#recycle/**' '@eaDir/**' '#snapshot/**' '@tmp/**' .DS_Store Thumbs.db; do
+        has_pair "$ac" "$m" || fail "фиксированная маска '$m' пропала при наличии списка"
+    done
+    # (c) руками испорченные строки пропускаются; '*' не раскрывается в имена файлов cwd.
+    printf '%s\n' '../x' '/etc' 'ok dir' '' '*' > "$exf"
+    FAKE_ARGS_FILE="$ac" ydx sync >/dev/null || fail "sync(испорченный список) exit $?"
+    [ "$(grep -cxF -- '--exclude' "$ac")" = 8 ] || fail "ожидалось 6 масок + 'ok dir' + '*' (../x и /etc пропущены)"
+    has_pair "$ac" '/ok dir/**' || fail "нет валидной записи 'ok dir'"
+    has_pair "$ac" '/\*/**'     || fail "'*' должна уйти экранированной (/\\*/**), а не раскрыться"
+    grep -qF -- '/etc' "$ac" && fail "запись вне папки попала в аргументы bisync"
+    grep -qF -- '../x' "$ac" && fail "запись с .. попала в аргументы bisync"
+    ok "bisync: без списка 6 масок; со списком +пары --exclude '/<путь>/**' (экранирование, пробелы, юникод), маски целы, мусор пропущен"
+}
+
+t51_exclude_resync_lifecycle() {
+    T=T51
+    excl_env t51
+    ra="$WORK/t51a"
+    runs() { rm -f "$ra"; FAKE_ARGS_FILE="$ra" ydx sync >/dev/null 2>&1; }
+    has_resync() { grep -qxF -- '--resync' "$ra"; }
+    st() { cut -d'|' -f1,3 "$v/sync.state"; }
+    runs || fail "первый sync: rc=$?"
+    has_resync || fail "первый запуск без --resync"
+    [ -f "$v/exclude.applied" ] || fail "после первой пересборки не записан exclude.applied"
+    runs || fail "повторный sync: rc=$?"
+    if has_resync; then fail "повторный запуск без изменений списка сделал --resync"; fi
+    # смена списка => ровно один --resync, пометка в rclone.log, state idle/ok.
+    printf 'Docs\n' | ydx set-exclude >/dev/null
+    runs || fail "sync после смены списка: rc=$?"
+    has_resync || fail "после смены списка нет --resync"
+    grep -qF '[exclude]' "$v/logs/rclone.log" || fail "в rclone.log нет пометки '[exclude]'"
+    [ "$(st)" = "idle|ok" ] || fail "state после пересборки: $(st)"
+    runs || fail "sync: rc=$?"
+    if has_resync; then fail "--resync повторяется после успешной пересборки базы"; fi
+    # порядок и дубликаты не меняют сигнатуру => без --resync.
+    printf 'B\nA\n' | ydx set-exclude >/dev/null
+    runs || fail "sync: rc=$?"
+    has_resync || fail "новый состав {A,B}: нет --resync"
+    printf 'A\nB\nA/\n' | ydx set-exclude >/dev/null
+    runs || fail "sync: rc=$?"
+    if has_resync; then fail "перестановка/дубликат списка вызвали лишний --resync"; fi
+    # пересборка упала => error/resync-failed и повтор на следующем запуске, пока не удастся.
+    printf 'C\n' | ydx set-exclude >/dev/null
+    FAKE_RESYNC_RC=1; export FAKE_RESYNC_RC
+    rc=0; runs || rc=$?
+    unset FAKE_RESYNC_RC
+    [ "$rc" = 1 ] || fail "упавшая пересборка: rc=$rc, ожидался 1"
+    [ "$(st)" = "error|resync-failed" ] || fail "state при упавшей пересборке: $(st)"
+    runs || fail "повтор после сбоя: rc=$?"
+    has_resync || fail "после сбоя пересборка не повторена (exclude.applied обновился зря)"
+    [ "$(st)" = "idle|ok" ] || fail "state после успешного повтора: $(st)"
+    # очистка списка тоже меняет базу.
+    printf '' | ydx set-exclude >/dev/null
+    runs || fail "sync: rc=$?"
+    has_resync || fail "очистка списка: нет --resync"
+    # обновление со старой версии: нет exclude.applied и список пуст => без лишнего --resync.
+    rm -f "$v/exclude.applied"
+    runs || fail "sync: rc=$?"
+    if has_resync; then fail "отсутствие exclude.applied при пустом списке вызвало --resync (апгрейд)"; fi
+    ok "список изменился => один --resync (+пометка, state ok); без изменений/перестановка/апгрейд => нет; сбой пересборки повторяется"
+}
+
+t52_settings_exclude_cgi() {
+    T=T52
+    excl_env t52
+    bq="we\"ird\\dir"       # имя папки с кавычкой и обратным слэшем (экранирование JSON)
+    mkdir -p "$loc/Docs/sub" "$loc/Мои фото" "$loc/.hid" "$loc/$bq" "$WORK/t52outside/secret"
+    ln -s "$WORK/t52outside" "$loc/link"
+    : > "$loc/afile"
+    body_of() { printf '%s\n' "$1" | sed '1,2d'; }
+    json_ok() { command -v python3 >/dev/null 2>&1 || return 0
+                body_of "$1" | python3 -c 'import json,sys; json.loads(sys.stdin.read())'; }
+    # (a) GET get-exclude (пусто) => JSON, max.
+    out=$(scgi GET "action=get-exclude" "" "") || fail "get-exclude exit $?"
+    printf '%s\n' "$out" | head -1 | grep -qi '^Content-Type: application/json' || fail "get-exclude: нет json: $out"
+    printf '%s' "$out" | grep -qF '{"exclude":[],"max":200}' || fail "пустой get-exclude: $out"
+    # (b) CSRF: POST set-exclude без SynoToken => 403, ничего не записано.
+    out=$(scgi POST "action=set-exclude" "" "Docs") || fail "csrf exit $?"
+    printf '%s\n' "$out" | head -1 | grep -qi '^Status: 403' || fail "set-exclude без SynoToken: нет 403: $out"
+    [ ! -f "$exf" ] || fail "список записан без SynoToken (CSRF не сработал)"
+    # (c) запись; кириллица и спецсимволы JSON; get-exclude отдаёт то же.
+    body=$(printf '%s\n%s\n%s' 'Docs' 'Мои фото' "$bq")
+    out=$(scgi POST "action=set-exclude" syno "$body") || fail "set-exclude exit $?"
+    printf '%s' "$out" | grep -qF '"ok":true' || fail "set-exclude: нет ok:true: $out"
+    out=$(scgi GET "action=get-exclude" "" "") || fail "get-exclude exit $?"
+    printf '%s' "$out" | grep -qF '{"exclude":["Docs","Мои фото","we\"ird\\dir"],"max":200}' \
+        || fail "get-exclude JSON после записи: $out"
+    json_ok "$out" || fail "get-exclude: невалидный JSON: $out"
+    # (d) плохая запись => 400, ok:false, список цел.
+    before=$(cat "$exf")
+    out=$(scgi POST "action=set-exclude" syno "$(printf 'Docs\n/etc')") || fail "bad exit $?"
+    printf '%s\n' "$out" | head -1 | grep -qi '^Status: 400' || fail "плохая запись: нет 400: $out"
+    printf '%s' "$out" | grep -qF '"ok":false' || fail "плохая запись: нет ok:false: $out"
+    [ "$(cat "$exf")" = "$before" ] || fail "список изменён при отказе"
+    # (e) методы: GET set-exclude / list-dirs => 405; POST get-exclude => 405; list-dirs без токена => 403.
+    out=$(scgi GET "action=set-exclude" syno "") || fail "m1 exit $?"
+    printf '%s\n' "$out" | head -1 | grep -qi '^Status: 405' || fail "GET set-exclude: нет 405: $out"
+    out=$(scgi GET "action=list-dirs" syno "") || fail "m2 exit $?"
+    printf '%s\n' "$out" | head -1 | grep -qi '^Status: 405' || fail "GET list-dirs: нет 405: $out"
+    out=$(scgi POST "action=get-exclude" syno "") || fail "m3 exit $?"
+    printf '%s\n' "$out" | head -1 | grep -qi '^Status: 405' || fail "POST get-exclude: нет 405: $out"
+    out=$(scgi POST "action=list-dirs" "" "") || fail "m4 exit $?"
+    printf '%s\n' "$out" | head -1 | grep -qi '^Status: 403' || fail "list-dirs без SynoToken: нет 403: $out"
+    # (f) list-dirs: корень (скрытые есть; файлы и симлинк наружу — нет; порядок C-locale).
+    out=$(scgi POST "action=list-dirs" syno "") || fail "list-dirs exit $?"
+    printf '%s' "$out" | grep -qF '{"cwd":"","dirs":[".hid","Docs","we\"ird\\dir","Мои фото"]}' \
+        || fail "list-dirs корня: $out"
+    json_ok "$out" || fail "list-dirs: невалидный JSON: $out"
+    # подпапка (относительный и абсолютный путь дают один результат).
+    out=$(scgi POST "action=list-dirs" syno "Docs") || fail "list-dirs(Docs) exit $?"
+    printf '%s' "$out" | grep -qF '{"cwd":"Docs","dirs":["sub"]}' || fail "list-dirs(Docs): $out"
+    out=$(scgi POST "action=list-dirs" syno "$loc/Docs") || fail "list-dirs(abs) exit $?"
+    printf '%s' "$out" | grep -qF '{"cwd":"Docs","dirs":["sub"]}' || fail "list-dirs(абсолютный): $out"
+    # (g) выйти за папку синхронизации нельзя: .., внешний абсолютный путь, симлинк наружу,
+    # файл вместо каталога, несуществующий путь => 400, ничего не раскрыто.
+    for badp in '..' '../t52outside' '/etc' "$WORK/t52outside" 'link' 'link/secret' 'afile' 'nope'; do
+        out=$(scgi POST "action=list-dirs" syno "$badp") || fail "list-dirs('$badp') exit $?"
+        printf '%s\n' "$out" | head -1 | grep -qi '^Status: 400' || fail "list-dirs('$badp'): нет 400: $out"
+        case "$out" in *secret\"*) fail "list-dirs('$badp') раскрыл содержимое вне папки: $out";; esac
+    done
+    ok "settings.cgi: get-exclude/set-exclude/list-dirs — JSON и экранирование, CSRF 403, методы 405, плохая запись 400, обзор не выходит за папку (.., симлинк, внешний путь)"
+}
+
+t53_exclude_prereqs() {
+    T=T53
+    # (a) папка синхронизации не задана: set-exclude и list-dirs => rc 2, понятное сообщение.
+    h="$WORK/t53home"; v="$WORK/t53var"; conf="$h/.config/rclone/rclone.conf"
+    rm -rf "$h"; mkdir -p "$h/.config/yandex-disk"
+    rc=0; out=$(printf 'a\n' | ydx set-exclude 2>&1) || rc=$?
+    [ "$rc" = 2 ] || fail "set-exclude без dir: rc=$rc, ожидался 2"
+    case "$out" in *"set the sync folder first"*) ;; *) fail "set-exclude без dir: нет сообщения: $out";; esac
+    rc=0; out=$(ydx list-dirs "" 2>&1) || rc=$?
+    [ "$rc" = 2 ] || fail "list-dirs без dir: rc=$rc, ожидался 2"
+    case "$out" in *"set the sync folder first"*) ;; *) fail "list-dirs без dir: нет сообщения: $out";; esac
+    [ ! -f "$h/.config/yandex-disk/exclude.list" ] || fail "exclude.list создан без папки синхронизации"
+    # (b) папка задана, но ещё не создана: list-dirs => rc 2 (ручной ввод при этом остаётся доступен).
+    printf 'dir="%s"\n' "$WORK/t53-not-created" > "$h/.config/yandex-disk/config.cfg"
+    rc=0; out=$(ydx list-dirs "" 2>&1) || rc=$?
+    [ "$rc" = 2 ] || fail "list-dirs для ещё не созданной папки: rc=$rc, ожидался 2"
+    case "$out" in *"does not exist yet"*) ;; *) fail "нет сообщения 'does not exist yet': $out";; esac
+    printf 'new/folder\n' | ydx set-exclude >/dev/null || fail "ручной ввод несуществующей папки должен приниматься: rc=$?"
+    [ "$(cat "$h/.config/yandex-disk/exclude.list")" = "new/folder" ] || fail "несуществующая папка не записана"
+    # (c) usage перечисляет новые подкоманды.
+    rc=0; out=$(sh "$YD" frobnicate 2>&1) || rc=$?
+    for sub in get-exclude set-exclude list-dirs; do
+        case "$out" in *"$sub"*) ;; *) fail "usage не упоминает $sub";; esac
+    done
+    ok "set-exclude/list-dirs без папки синхронизации => rc 2; папка ещё не создана => обзор rc 2, ручной ввод принимается; usage с новыми подкомандами"
+}
+
+# T54: подкоманда list-dirs НАПРЯМУЮ (под настоящим sh — а не через CGI, где обёртка зовётся
+# по shebang и не попадает в трассу покрытия): точный формат `cwd=`/`sub=`, скрытые папки,
+# C-порядок, невидимые симлинки/файлы и все отказы за пределами папки синхронизации.
+t54_list_dirs_wrapper() {
+    T=T54
+    excl_env t54
+    mkdir -p "$loc/Docs/sub" "$loc/Мои фото" "$loc/.hid" "$loc/..x" "$loc/a b" "$WORK/t54outside/secret"
+    ln -s "$WORK/t54outside" "$loc/link"      # симлинк НАРУЖУ
+    ln -s Docs "$loc/dirlink-in"                # симлинк на каталог внутри папки
+    : > "$loc/afile"
+    want=$(printf 'cwd=\nsub=..x\nsub=.hid\nsub=Docs\nsub=a b\nsub=Мои фото')
+    out=$(ydx list-dirs "") || fail "list-dirs(корень) exit $?"
+    [ "$out" = "$want" ] || fail "корень: ожидалось\n$want\nполучено\n$out"
+    out=$(ydx list-dirs) || fail "list-dirs без аргумента exit $?"
+    [ "$out" = "$want" ] || fail "без аргумента = корень: $out"
+    out=$(ydx list-dirs Docs) || fail "list-dirs(Docs) exit $?"
+    [ "$out" = "$(printf 'cwd=Docs\nsub=sub')" ] || fail "Docs: $out"
+    out=$(ydx list-dirs "$loc/Docs/") || fail "list-dirs(абсолютный) exit $?"
+    [ "$out" = "$(printf 'cwd=Docs\nsub=sub')" ] || fail "абсолютный путь даёт тот же результат: $out"
+    out=$(ydx list-dirs "Docs//sub/") || fail "list-dirs(пустая подпапка) exit $?"
+    [ "$out" = "cwd=Docs/sub" ] || fail "папка без подпапок: $out"
+    out=$(ydx list-dirs "Мои фото") || fail "list-dirs(юникод) exit $?"
+    [ "$out" = "cwd=Мои фото" ] || fail "юникод-путь: $out"
+    for badp in '..' '../x' '/etc' "$WORK/t54outside" 'link' 'link/secret' 'afile' 'nope' 'Docs/../../x'; do
+        rc=0; out=$(ydx list-dirs "$badp" 2>&1) || rc=$?
+        [ "$rc" = 2 ] || fail "list-dirs('$badp'): rc=$rc, ожидался 2 ($out)"
+        case "$out" in *secret*) fail "list-dirs('$badp') раскрыл содержимое вне папки: $out";; esac
+    done
+    ok "list-dirs (обёртка): формат cwd=/sub=, скрытые и ..x, C-порядок, симлинки/файлы не показаны; .., внешний путь, симлинк наружу, файл, отсутствующий => rc 2"
+}
+
 # --- Golden-снимки наблюдаемого контракта (test/golden/) --------------------
 # Фиксируют ТОЧНЫЙ человекочитаемый вывод, который видят пользователь и UI.
 # Переменные части нормализуются: путь WORK -> <WORK>, таймстемп -> <TS>.
@@ -1022,6 +1353,15 @@ t42_settings_check_folder
 t43_settings_guards
 t44_settings_no_sudo
 t45_settings_via_webman_symlink
+t46_rel_path_under
+t47_glob_escape
+t48_exclude_normalize
+t49_exclude_roundtrip
+t50_exclude_in_bisync_args
+t51_exclude_resync_lifecycle
+t52_settings_exclude_cgi
+t53_exclude_prereqs
+t54_list_dirs_wrapper
 g01_status_configured
 g02_status_unconfigured
 g03_state_line_7field

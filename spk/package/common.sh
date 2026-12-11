@@ -22,6 +22,10 @@ HISTORY_LOG="$LOG_DIR/status_history.log"      # status history shown in the UI 
 RESYNC_MARK="$VAR_DIR/.bisync_resynced"
 RCLONE_VER_CACHE="$VAR_DIR/rclone.version"     # cached `rclone version` (avoid per-status spawn)
 SYNC_LOCK="$VAR_DIR/sync.lock"
+EXCLUDE_FILE="$CONF_DIR/exclude.list"        # folders excluded from sync (relative to dir), one per line
+EXCLUDE_APPLIED="$VAR_DIR/exclude.applied"    # exclusion signature of the last (re)baseline
+EXCLUDE_MAX="${YD_EXCLUDE_MAX:-200}"           # sanity cap on the number of excluded folders
+NL=$(printf '\nx'); NL="${NL%x}"                # a literal newline (for IFS / joins)
 
 # Rotate a log to "<log>.1" once it grows past this size (one backup; ~2x cap).
 LOG_MAX_BYTES="${YD_LOG_MAX_BYTES:-1048576}"
@@ -132,4 +136,85 @@ write_cfg_atomic() {
     ( umask 077; cat > "$_wtmp" ) 2>/dev/null || { rm -f "$_wtmp" 2>/dev/null; return 1; }
     chmod "$2" "$_wtmp" 2>/dev/null
     mv -f "$_wtmp" "$1"
+}
+
+# --- Sync exclusions (folders the user EXCLUDES from sync) -------------------
+# The list lives in its own file, $EXCLUDE_FILE (one path per line, stored RELATIVE to the
+# sync folder = config.cfg's dir). It is NOT a config.cfg key: `set-folder` rewrites
+# config.cfg wholesale and would drop it, and cfg() only parses one scalar per key. Every
+# entry is validated/normalized HERE (single source of truth); neither the CGI nor the UI
+# ever builds an rclone filter. A folder that is listed stops syncing (and, if it was
+# synced before, stops being synced) — its files stay untouched on both sides.
+
+# rel_path_under <syncdir> <path> — print <path> as a normalized path RELATIVE to
+# <syncdir>. Accepts an absolute path under <syncdir> or an already-relative one; collapses
+# "//", "./" and a trailing "/". rc 1 (nothing printed) for an unknown/"/" syncdir, a
+# newline or CR, a ".." component, or an absolute path OUTSIDE <syncdir>. The sync folder
+# itself yields "" with rc 0 (list-dirs wants the root; set-exclude rejects it).
+rel_path_under() {
+    _rd="${1:-}"; _rd="${_rd%/}"; _rp="${2:-}"
+    [ -n "$_rd" ] || return 1
+    [ "$(printf '%s' "$_rp" | wc -l | tr -d ' ')" -eq 0 ] || return 1
+    case "$_rp" in *"$(printf '\r')"*) return 1 ;; esac
+    case "$_rp" in
+        "$_rd") _rp="" ;;
+        "$_rd"/*) _rp="${_rp#"$_rd"/}" ;;
+        /*) return 1 ;;
+    esac
+    _rn=""; _oifs=$IFS; IFS=/; set -f
+    for _c in $_rp; do
+        case "$_c" in
+            ''|.) continue ;;
+            ..) IFS=$_oifs; set +f; return 1 ;;
+        esac
+        _rn="${_rn:+$_rn/}$_c"
+    done
+    IFS=$_oifs; set +f
+    printf '%s' "$_rn"
+}
+
+# glob_escape <text> — backslash-escape rclone filter metacharacters (* ? [ ] { } \) so a
+# folder such as "Photos [2020]" is matched literally by --exclude (verified on rclone).
+glob_escape() { printf '%s' "${1:-}" | sed -e 's/[][\*?{}]/\\&/g'; }
+
+# exclude_normalize_stdin <syncdir> — read candidate entries from stdin, one per line
+# (absolute under <syncdir>, or relative), and print the validated, normalized,
+# de-duplicated RELATIVE list. Blank lines are skipped. rc 1 + a message on stderr for the
+# first bad entry, for the sync folder itself, or for more than EXCLUDE_MAX entries. The
+# caller writes ONLY on rc 0 => a half-valid list can never reach exclude.list.
+exclude_normalize_stdin() {
+    _acc=""
+    while IFS= read -r _l || [ -n "$_l" ]; do
+        [ -n "$_l" ] || continue
+        _r=$(rel_path_under "${1:-}" "$_l") \
+            || { echo "Error: not a valid folder inside the sync folder: $_l" >&2; return 1; }
+        [ -n "$_r" ] \
+            || { echo "Error: the sync folder itself cannot be excluded" >&2; return 1; }
+        _acc="${_acc:+$_acc$NL}$_r"
+    done
+    [ -n "$_acc" ] || return 0
+    _acc=$(printf '%s\n' "$_acc" | awk '!seen[$0]++')
+    [ "$(printf '%s\n' "$_acc" | wc -l | tr -d ' ')" -le "$EXCLUDE_MAX" ] \
+        || { echo "Error: too many excluded folders (max $EXCLUDE_MAX)" >&2; return 1; }
+    printf '%s\n' "$_acc"
+}
+
+# exclude_flag_lines <syncdir> — the saved exclusions as rclone argv, ONE TOKEN PER LINE:
+# `--exclude` / `/<escaped relative path>/**` pairs. The wrapper splits them with
+# IFS=newline (set -f), so spaces/metacharacters in a folder name stay inside ONE argv
+# word. Invalid hand-edited lines are skipped (an unmatchable "../x" excludes nothing).
+exclude_flag_lines() {
+    [ -f "$EXCLUDE_FILE" ] || return 0
+    cat "$EXCLUDE_FILE" 2>/dev/null | while IFS= read -r _xl || [ -n "$_xl" ]; do
+        _xr=$(rel_path_under "${1:-}" "$_xl") || continue
+        [ -n "$_xr" ] || continue
+        printf '%s\n%s\n' '--exclude' "/$(glob_escape "$_xr")/**"
+    done
+}
+
+# exclude_signature <syncdir> — order-independent fingerprint of the EFFECTIVE exclusions
+# (the patterns only, sorted). run_bisync compares it with $EXCLUDE_APPLIED to know when
+# the list changed and the next run must re-baseline with --resync.
+exclude_signature() {
+    exclude_flag_lines "${1:-}" | grep -vx -e '--exclude' | LC_ALL=C sort -u
 }
