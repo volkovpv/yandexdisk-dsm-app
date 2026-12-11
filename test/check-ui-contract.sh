@@ -17,12 +17,13 @@
 #   - the canon "tab key = CGI name" endpoints (status/log/sync_log + settings)
 #     exist; style.css carries the new classes.
 #
-# NOTE (DSM cache, NOT testable here): a CORRECT main.js can still look "not
-# updated" after an in-place package upgrade, because the browser / DSM desktop
-# caches the old /webman/3rdparty/<pkg>/main.js (the resource URL doesn't change
-# with the package version). That is a client-side cache issue — fix by
-# hard-refreshing the DSM desktop or re-logging-in; no off-NAS test can catch it.
-# This gate proves the OTHER half: the bytes we ship are the right UI.
+# NOTE (DSM cache): a CORRECT main.js can still look "not updated" after an in-place
+# package upgrade, because the browser caches /webman/3rdparty/<pkg>/<entry>.js and
+# every packaged file has mtime 1970 (heuristic freshness = years). Since 2.1.2 the
+# defence is structural: build.sh ships the entry as ui/main-<version>.js (a URL the
+# cache has never seen) and test/check-ui-package.sh gates the BUILT package.tgz.
+# This gate proves the other half: the sources we ship are the right UI (and carry the
+# cache countermeasures, see check 10). Real HTTP-cache behaviour is NAS-only.
 #
 # shellcheck shell=sh
 set -eu
@@ -132,13 +133,16 @@ for cls in yd-excl-row yd-excl-confirm yd-picker-list yd-confirm-list; do
 done
 grep -qE 'yd-overlay\.top' "$CSS" || fail "style.css: нет .yd-overlay.top — окна обзора/подтверждения окажутся ПОД диалогом"
 
-# 10) Кэш main.js (виден старый UI после обновления): адрес файла не меняется, mtime в пакете = 1970, так что
-#     браузер может не перепроверять файл. UI сам замечает расхождение с установленной версией
-#     (get-config.version) и предлагает принудительно перекачать файлы. Статически стережём, что эта
-#     цепочка на месте и не регрессировала: константа версии, сравнение, плашка, кнопка с
-#     cache:"reload", поле version в settings.cgi. (Поведение в браузере с реальным HTTP-кэшем DSM
-#     оффлайн не проверяется — только на NAS.)
-for marker in 'const UI_VERSION' 'uiStale()' 'this.config.version !== UI_VERSION' 'refreshUi' 'cache: "reload"' 'class="yd-stale"' 'yd-sb-ver'; do
+# 10) Кэш main.js (виден старый UI после обновления): mtime в пакете = 1970, так что браузер может
+#     не перепроверять файл годами. Защита двойная. (а) Адрес меняется с версией: build.sh кладёт
+#     интерфейс как ui/main-<версия>.js (это стережёт test/check-ui-package.sh по СОБРАННОМУ
+#     пакету), а main.js подключает style.css с ?v=<версия> (ensureFreshStyles). (б) Страховка: UI
+#     сам замечает расхождение с установленной версией (get-config.version) и предлагает
+#     принудительно перекачать файлы. Статически стережём, что обе цепочки на месте: константа
+#     версии, сравнение, плашка, кнопка с cache:"reload", поле version в settings.cgi,
+#     версионный адрес стилей и версионное имя в списке перекачки. (Поведение в браузере с
+#     реальным HTTP-кэшем DSM оффлайн не проверяется — только на NAS.)
+for marker in 'const UI_VERSION' 'uiStale()' 'this.config.version !== UI_VERSION' 'refreshUi' 'cache: "reload"' 'class="yd-stale"' 'yd-sb-ver' 'ensureFreshStyles' 'style.css?v=' 'data-yd-css' '"main-" + UI_VERSION + ".js"'; do
     grep -qF "$marker" "$MAIN" || fail "main.js: нет защиты от кэшированного старого интерфейса (нет '$marker')"
 done
 grep -qF 'version: cfg.version' "$MAIN" || fail "main.js не читает version из get-config"

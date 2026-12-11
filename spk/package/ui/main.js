@@ -32,17 +32,37 @@
 
   // Версия ЭТОГО main.js; обязана совпадать с version в spk/INFO (проверяет test/check-version-drift.sh).
   // settings.cgi get-config отдаёт версию УСТАНОВЛЕННОГО пакета. Если они различаются, DSM/браузер
-  // показывает старый main.js из кэша: адрес файла при обновлении пакета не меняется, а у файлов в
-  // пакете mtime = 1970 (воспроизводимая сборка), поэтому эвристика HTTP-кэша может не
-  // перепроверять их годами. Тогда UI показывает плашку с кнопкой принудительного обновления.
-  const UI_VERSION = "2.1.1";
+  // показывает старый main.js из кэша: у файлов в пакете mtime = 1970 (воспроизводимая сборка),
+  // поэтому эвристика HTTP-кэша может не перепроверять их годами. Тогда UI показывает плашку с
+  // кнопкой принудительного обновления. Сам файл в .spk лежит под именем main-<версия>.js (его
+  // переименовывает build.sh, а ui/config указывает на него), так что адрес меняется с каждой
+  // версией и устаревший main.js из кэша появиться не должен; плашка остаётся страховкой.
+  const UI_VERSION = "2.1.2";
+
+  // Корень файлов интерфейса на DSM.
+  const UI_ROOT = BASE.replace(/scripts\/$/, "");
+
+  // Стили DSM подтягивает сам, по фиксированному адресу style.css, а у него тот же кэш-риск, что и
+  // у скрипта: свежий скрипт + закэшированный старый style.css = окна исключений без оформления.
+  // Поэтому подключаем style.css ещё раз с версией в адресе — такого адреса в кэше ещё нет.
+  // Правила идентичны, повторная загрузка безвредна; сбой запроса ничего не ломает.
+  (function ensureFreshStyles() {
+    try {
+      if (document.querySelector("link[data-yd-css]")) return;
+      const l = document.createElement("link");
+      l.rel = "stylesheet";
+      l.href = UI_ROOT + "style.css?v=" + encodeURIComponent(UI_VERSION);
+      l.setAttribute("data-yd-css", "1");
+      document.head.appendChild(l);
+    } catch (e) { /* без document (не DSM) — стили не нужны */ }
+  })();
 
   // Адреса файлов интерфейса для скачивания в обход кэша: то, что DSM реально загрузил (ключ HTTP-кэша
   // включает query-параметры, поэтому берём адреса из Performance API как есть), плюс «голые»
-  // main.js / style.css на случай, если API недоступен.
+  // main-<версия>.js / style.css на случай, если API недоступен.
   function uiResourceUrls() {
-    const root = BASE.replace(/scripts\/$/, "");
-    const urls = [root + "main.js", root + "style.css"];
+    const root = UI_ROOT;
+    const urls = [root + "main-" + UI_VERSION + ".js", root + "style.css"];
     try {
       for (const e of (performance.getEntriesByType("resource") || [])) {
         const u = e.name || "";
