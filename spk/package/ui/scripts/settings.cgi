@@ -11,6 +11,9 @@
 #   POST set-folder  (тело)      -> запись config.cfg; тело = 3 строки dir\nremote\nclean_thumbs
 #   POST set-token   (тело)      -> запись rclone.conf; тело = JSON-токен ВЕРБАТИМ -> stdin
 #   POST check-folder(тело)      -> JSON {exists,writable,owner}; тело = путь одной строкой
+#   GET  get-exclude             -> JSON {exclude:[...],max}; папки-исключения (отн. папки синхронизации)
+#   POST set-exclude (тело)      -> запись списка исключений; тело = по папке в строке (пусто = очистить)
+#   POST list-dirs   (тело)      -> JSON {cwd,dirs:[...]}; подпапки <тело> ВНУТРИ папки синхронизации
 #   POST sync                    -> запустить yandex-disk sync (детали — в журнале rclone)
 #
 # Привилегии (ИСПРАВЛЕНО 2026-06-20 по diag.cgi): 3rdparty-CGI исполняется как САМ
@@ -68,7 +71,15 @@ head_err() { echo "Status: $1"; echo "Content-Type: application/json; charset=ut
 # Экранирование значения для JSON-строки. Значения из обёртки уже без '"' (cfg() их
 # срезает) и без перевода строки (validate_dir это гарантирует на записи), но защищаемся
 # от любых: переводы строк/CR -> пробелы (одна строка JSON), затем '\' и '"' -> экранируем.
-jesc() { printf '%s' "${1:-}" | tr '\n\r' '  ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+jesc() { printf '%s' "${1:-}" | tr '\n\r\t' '   ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+
+# stdin: сырые строки по одной -> JSON-массив строк. Табы -> пробел, прочие управляющие
+# символы (в именах папок их быть не должно, но JSON.parse на них упадёт) выбрасываются;
+# '\' и '"' экранируются. Пустой ввод -> [].
+json_str_array() {
+    tr '\t' ' ' | tr -d '\000-\010\013-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' \
+        | awk 'BEGIN{printf "["} {printf "%s\"%s\"", (NR>1 ? "," : ""), $0} END{printf "]"}'
+}
 
 json_error() {  # $1=status-строка (напр. "400 Bad Request"), $2=сообщение
     head_err "$1"
@@ -127,6 +138,46 @@ do_check_folder() {
     _own=$(printf '%s\n' "$_out" | sed -n 's/^owner=//p')
     head_ok
     printf '{"exists":%s,"writable":%s,"owner":"%s"}\n' "$_ex" "$_wr" "$(jesc "$_own")"
+}
+
+# Папки-исключения: чтение списка. Пути — ОТНОСИТЕЛЬНО папки синхронизации (так их хранит
+# обёртка); max — предел числа записей (для UI).
+do_get_exclude() {
+    _out=$(yd get-exclude 2>/dev/null) \
+        || { json_error "500 Internal Server Error" "get-exclude failed"; return; }
+    _max=$(printf '%s\n' "$_out" | sed -n 's/^max=//p')
+    case "$_max" in ''|*[!0-9]*) _max=0 ;; esac
+    _arr=$(printf '%s\n' "$_out" | sed -n 's/^exclude=//p' | json_str_array)
+    head_ok
+    printf '{"exclude":%s,"max":%s}\n' "$_arr" "$_max"
+}
+
+# Запись списка исключений. Тело = по папке в строке (абсолютный путь внутри папки
+# синхронизации или относительный); весь список валидирует обёртка (всё-или-ничего), CGI
+# ничего не интерпретирует. Пустое тело очищает список.
+do_set_exclude() {
+    _out=$(read_body | yd set-exclude 2>&1); _rc=$?
+    case "$_rc" in
+        0) json_ok_msg "$_out" ;;
+        2) json_error "400 Bad Request" "$_out" ;;
+        *) json_error "500 Internal Server Error" "$_out" ;;
+    esac
+}
+
+# Обзор папок для выбора исключения: подпапки <тело> (пусто = сама папка синхронизации).
+# Выше папки синхронизации не выйти — это проверяет обёртка (физический путь, симлинки).
+do_list_dirs() {
+    _path=$(read_body | sed -n '1p')
+    _out=$(yd list-dirs "$_path" 2>&1); _rc=$?
+    case "$_rc" in
+        0) ;;
+        2) json_error "400 Bad Request" "$_out"; return ;;
+        *) json_error "500 Internal Server Error" "$_out"; return ;;
+    esac
+    _cwd=$(printf '%s\n' "$_out" | sed -n 's/^cwd=//p')
+    _dirs=$(printf '%s\n' "$_out" | sed -n 's/^sub=//p' | json_str_array)
+    head_ok
+    printf '{"cwd":"%s","dirs":%s}\n' "$(jesc "$_cwd")" "$_dirs"
 }
 
 # Запись config.cfg. Тело = 3 строки: dir, remote, clean_thumbs (любая может быть пустой
@@ -189,13 +240,19 @@ case "$action" in
         [ "$method" = GET ] || { json_error "405 Method Not Allowed" "use GET"; exit 0; }
         do_get_config
         ;;
-    check-folder|set-folder|set-token|sync)
+    get-exclude)
+        [ "$method" = GET ] || { json_error "405 Method Not Allowed" "use GET"; exit 0; }
+        do_get_exclude
+        ;;
+    check-folder|set-folder|set-token|set-exclude|list-dirs|sync)
         [ "$method" = POST ] || { json_error "405 Method Not Allowed" "use POST"; exit 0; }
         require_csrf || { json_error "403 Forbidden" "missing SynoToken (CSRF)"; exit 0; }
         case "$action" in
             check-folder) do_check_folder ;;
             set-folder)   do_set_folder ;;
             set-token)    do_set_token ;;
+            set-exclude)  do_set_exclude ;;
+            list-dirs)    do_list_dirs ;;
             sync)         do_sync ;;
         esac
         ;;

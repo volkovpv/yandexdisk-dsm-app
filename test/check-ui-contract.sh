@@ -111,4 +111,25 @@ if grep -vE '^[[:space:]]*#' "$UIDIR/scripts/settings.cgi" | grep -q 'sudo'; the
     fail "settings.cgi вызывает sudo — CGI пакета исполняется как sc-yandexdisk (run-as: package); privilege-drop зависает в synoscgi (HTTP 500). Все операции с конфигом должны быть прямыми"
 fi
 
+# 9) «Папки для исключения из синхронизации»: UI зовёт три действия, и каждое
+#    маршрутизируется settings.cgi; защита от случайных правок на месте — удаление пункта
+#    (askDelRow/confirmDel) и итоговое подтверждение сохранения (confirmBox 'save').
+#    Инвариант безопасности: запись списка (set-exclude) — РОВНО ОДИН вызов в main.js, в
+#    doSave(); doSave() достижим только из save() (после confirmBox) или confirmOk().
+for act in get-exclude set-exclude list-dirs; do
+    grep -q "\"$act\"" "$MAIN" || fail "main.js не использует действие $act (список исключений)"
+    grep -q "$act" "$UIDIR/scripts/settings.cgi" || fail "settings.cgi не маршрутизирует действие $act"
+done
+for marker in askDelRow confirmDel 'kind: "save"' confirmOk requestClose; do
+    grep -qF "$marker" "$MAIN" || fail "main.js: нет защиты от случайных правок списка исключений (нет '$marker')"
+done
+n_write=$(grep -c 'settingsPost("set-exclude"' "$MAIN" || true)
+[ "$n_write" = 1 ] || fail "main.js пишет список исключений из $n_write мест (ожидалось ровно 1 — doSave за подтверждением)"
+awk '/async doSave\(/{f=1} f&&/settingsPost\("set-exclude"/{ok=1} /^      copySyncCmd\(/{f=0} END{exit ok?0:1}' "$MAIN" \
+    || fail "запись set-exclude должна быть внутри doSave() (после итогового подтверждения)"
+for cls in yd-excl-row yd-excl-confirm yd-picker-list yd-confirm-list; do
+    grep -q "$cls" "$CSS" || fail "style.css без класса $cls (список исключений)"
+done
+grep -qE 'yd-overlay\.top' "$CSS" || fail "style.css: нет .yd-overlay.top — окна обзора/подтверждения окажутся ПОД диалогом"
+
 echo "  ok (ui)   $APPNAME зарегистрирован; новый дашборд (yd-app), без старых вкладок; CGI: $(echo "$CGIS" | tr '\n' ' ')"
