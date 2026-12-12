@@ -24,6 +24,7 @@ RCLONE_VER_CACHE="$VAR_DIR/rclone.version"     # cached `rclone version` (avoid 
 SYNC_LOCK="$VAR_DIR/sync.lock"
 EXCLUDE_FILE="$CONF_DIR/exclude.list"        # folders excluded from sync (relative to dir), one per line
 EXCLUDE_APPLIED="$VAR_DIR/exclude.applied"    # exclusion signature of the last (re)baseline
+SYNC_ABORT="$VAR_DIR/sync.abort"              # flag: set-exclude asked the RUNNING sync to stop
 EXCLUDE_MAX="${YD_EXCLUDE_MAX:-200}"           # sanity cap on the number of excluded folders
 NL=$(printf '\nx'); NL="${NL%x}"                # a literal newline (for IFS / joins)
 
@@ -225,4 +226,37 @@ exclude_flag_lines() {
 # the list changed and the next run must re-baseline with --resync.
 exclude_signature() {
     exclude_flag_lines "${1:-}" | grep -vx -e '--exclude' | LC_ALL=C sort -u
+}
+
+# --- Stopping a RUNNING sync when the exclusion list changes ----------------
+# `rclone bisync` reads its filters ONCE, at start. A run that is already going keeps
+# uploading a folder that was excluded (and re-creates one the user just deleted on the
+# Disk) until it ends - for a big library that is hours. So set-exclude asks the running
+# sync to stop; the next run sees the changed list and re-baselines with --resync.
+
+# sync_rclone_pids — PIDs (one per line) of THIS package's running `rclone bisync`: the
+# processes whose argv carries the exact words `bisync` and `--log-file <RCLONE_LOG>`
+# (our log path is unique to the wrapper). Position-independent on purpose: the argv is
+# `rclone bisync ...` on the NAS but `qemu rclone bisync ...` or `sh fake-rclone bisync ...`
+# elsewhere. Whole-word match only (arguments split on NL), never a substring.
+sync_rclone_pids() {
+    for _sp in /proc/[0-9]*; do
+        _sa="$NL$(tr '\0' '\n' 2>/dev/null < "$_sp/cmdline")$NL"   # 2>/dev/null FIRST: a process that exited meanwhile must not print
+        case "$_sa" in *"${NL}bisync${NL}"*) ;; *) continue ;; esac
+        case "$_sa" in *"${NL}--log-file${NL}${RCLONE_LOG}${NL}"*) printf '%s\n' "${_sp#/proc/}" ;; esac
+    done
+}
+
+# stop_running_sync — rc 0: a sync is running; it was flagged (SYNC_ABORT, so the wrapper
+# reports the interrupted run as a stop, not a failure) and sent ONE SIGTERM. rclone then
+# wraps up (finishes the current transfers, at most ~30 s), releases its bisync lock and
+# exits. Never signal twice / SIGKILL: an un-graceful exit leaves a bisync lock that blocks
+# every run for 15 minutes. rc 1: nothing is running (and no flag is left behind).
+stop_running_sync() {
+    _sr=$(sync_rclone_pids)
+    [ -n "$_sr" ] || return 1
+    mkdir -p "$VAR_DIR" 2>/dev/null
+    { true > "$SYNC_ABORT"; } 2>/dev/null
+    for _sp in $_sr; do kill -TERM "$_sp" 2>/dev/null; done
+    return 0
 }
