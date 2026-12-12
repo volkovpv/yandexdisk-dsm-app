@@ -1256,6 +1256,115 @@ t55_pkg_version() {
     ok "pkg_version: INFO => version= (первая строка, без CR/пробелов), нет INFO => пусто; settings.cgi get-config кладёт version в JSON (с экранированием)"
 }
 
+# T56: сохранение НОВОГО списка исключений останавливает УЖЕ ИДУЩИЙ sync. Раньше bisync читал
+# фильтры один раз при старте и продолжал заливать только что исключённую папку (и пересоздавал
+# её на Диске после ручного удаления). Теперь set-exclude шлёт ему один SIGTERM; прерванный прогон
+# — не ошибка (idle/stopped), а следующий запуск перестраивает базу (--resync) уже по новому списку.
+t56_exclude_stops_running_sync() {
+    T=T56
+    excl_env t56
+    rdy="$WORK/t56ready"; ra="$WORK/t56a"; rcf="$WORK/t56rc"
+    st() { cut -d'|' -f1,3 "$v/sync.state"; }
+    pids() { YD_VAR="$v" YD_HOME="$h" sh -c '. "$1"; sync_rclone_pids' probe "$ROOT/spk/package/common.sh"; }
+    # Фоновый sync, зависший в fake-rclone до SIGTERM; аргументы — переменные окружения fake-rclone.
+    hold_start() {
+        rm -f "$rdy" "$rcf"
+        (   rc=0
+            env "$@" FAKE_READY="$rdy" YD_HOME="$h" YD_VAR="$v" YD_RCLONE_CONF="$conf" \
+                sh "$YD" sync >/dev/null 2>&1 || rc=$?
+            echo "$rc" > "$rcf" ) &
+        hpid=$!
+        i=0
+        while [ ! -f "$rdy" ] && [ "$i" -lt 100 ]; do sleep 0.2; i=$((i + 1)); done
+        [ -f "$rdy" ] || fail "fake-rclone не дошёл до ожидания сигнала"
+    }
+    hold_wait() { wait "$hpid" || true; [ -f "$rcf" ] || fail "sync не завершился после остановки"; }
+    next_run() { rm -f "$ra"; FAKE_ARGS_FILE="$ra" ydx sync >/dev/null 2>&1; }
+    # (a) ПЕРВЫЙ прогон (--resync) идёт, rclone завершается по SIGTERM с кодом 143: не ошибка, база
+    # НЕ помечена построенной; следующий запуск делает --resync уже с новым списком и успешен.
+    hold_start FAKE_HOLD_RESYNC=1
+    out=$(printf 'Docs\n' | ydx set-exclude) || fail "set-exclude exit $?"
+    case "$out" in *"Running sync asked to stop"*) ;; *) fail "set-exclude не сообщил об остановке: $out";; esac
+    hold_wait
+    [ "$(cat "$rcf")" = 0 ] || fail "остановленный sync: rc=$(cat "$rcf"), ожидался 0"
+    [ "$(st)" = "idle|stopped" ] || fail "state остановленного прогона: $(st)"
+    grep -qF '[exclude] sync stopped' "$v/logs/rclone.log" || fail "в rclone.log нет пометки об остановке"
+    [ ! -f "$v/sync.abort" ] || fail "флаг остановки не снят"
+    [ ! -f "$v/exclude.applied" ] && [ ! -f "$v/.bisync_resynced" ] \
+        || fail "прерванная пересборка помечена как выполненная"
+    next_run || fail "sync после остановки: rc=$?"
+    grep -qxF -- '--resync' "$ra" || fail "после остановки нет --resync"
+    has_pair "$ra" '/Docs/**' || fail "новый список не попал в аргументы bisync"
+    [ "$(st)" = "idle|ok" ] || fail "state после повторного запуска: $(st)"
+    # (b) ИНКРЕМЕНТАЛЬНЫЙ прогон идёт, список меняется => остановка; применённая сигнатура не сдвинулась.
+    applied=$(cat "$v/exclude.applied")
+    hold_start FAKE_HOLD=1
+    out=$(printf 'Docs\nPhotos\n' | ydx set-exclude) || fail "set-exclude(b) exit $?"
+    case "$out" in *"Running sync asked to stop"*) ;; *) fail "(b) нет сообщения об остановке: $out";; esac
+    hold_wait
+    [ "$(cat "$rcf")" = 0 ] || fail "(b) остановленный инкрементальный sync: rc=$(cat "$rcf"), ожидался 0"
+    [ "$(st)" = "idle|stopped" ] || fail "(b) state: $(st)"
+    [ "$(cat "$v/exclude.applied")" = "$applied" ] || fail "(b) exclude.applied изменился при остановке"
+    next_run || fail "(b) sync после остановки: rc=$?"
+    grep -qxF -- '--resync' "$ra" || fail "(b) после остановки нет --resync"
+    has_pair "$ra" '/Photos/**' || fail "(b) Photos не попал в аргументы"
+    # (c) rclone «мягко» завершился КОДОМ 0 (успел дойти до конца): прогон идёт как ok, но база
+    # строилась по СТАРОМУ списку — сигнатура, записанная на старте прогона, не совпадёт с новой,
+    # и следующий запуск обязан перестроить базу (а устаревший флаг остановки — исчезнуть).
+    excl_env t56c
+    hold_start FAKE_HOLD_RESYNC=1 FAKE_TERM_RC=0
+    printf 'Docs\n' | ydx set-exclude >/dev/null || fail "(c) set-exclude exit $?"
+    hold_wait
+    [ "$(st)" = "idle|ok" ] || fail "(c) state при rc=0: $(st)"
+    next_run || fail "(c) sync: rc=$?"
+    grep -qxF -- '--resync' "$ra" || fail "(c) база, построенная по старому списку, не перестроена"
+    [ ! -f "$v/sync.abort" ] || fail "(c) устаревший флаг остановки пережил следующий запуск"
+    # (d) список НЕ изменился (то же содержимое) => идущий sync не трогаем; (e) нечего останавливать =>
+    # ни сообщения, ни флага. Потом останавливаем прогон изменением списка.
+    hold_start FAKE_HOLD=1
+    out=$(printf 'Docs\n' | ydx set-exclude) || fail "(d) set-exclude exit $?"
+    [ "$out" = "OK: 1 excluded folder(s) saved" ] || fail "(d) неизменённый список: '$out'"
+    [ ! -f "$v/sync.abort" ] || fail "(d) флаг остановки при неизменённом списке"
+    [ -n "$(pids)" ] || fail "(d) идущий sync остановлен при неизменённом списке"
+    printf 'Docs\nB\n' | ydx set-exclude >/dev/null || fail "(d) set-exclude exit $?"
+    hold_wait
+    [ "$(st)" = "idle|stopped" ] || fail "(d) state: $(st)"
+    out=$(printf 'Z\n' | ydx set-exclude) || fail "(e) set-exclude exit $?"
+    [ "$out" = "OK: 1 excluded folder(s) saved" ] || fail "(e) без идущего sync: '$out'"
+    [ ! -f "$v/sync.abort" ] || fail "(e) флаг остановки без идущего sync"
+    # (f) остановка во время авто-recover (--resync после потери листингов) — тоже не ошибка.
+    excl_env t56f
+    ydx sync >/dev/null 2>&1 || fail "(f) базовый sync: rc=$?"
+    hold_start FAKE_RC=1 FAKE_NEED_RESYNC=1 FAKE_HOLD_RESYNC=1
+    printf 'Docs\n' | ydx set-exclude >/dev/null || fail "(f) set-exclude exit $?"
+    hold_wait
+    [ "$(cat "$rcf")" = 0 ] || fail "(f) rc=$(cat "$rcf"), ожидался 0"
+    [ "$(st)" = "idle|stopped" ] || fail "(f) state: $(st)"
+    # (g) опознавание процесса — только по ТОЧНЫМ словам `bisync` и `--log-file <наш лог>` (в любом
+    # порядке): чужой лог, слитное --log-file=ПУТЬ и другое слово не считаются нашим bisync.
+    lg="$v/logs/rclone.log"; other="$WORK/t56other.log"
+    pp() { sh -c 'trap "kill \$s 2>/dev/null; exit 0" TERM; sleep 30 >/dev/null 2>&1 & s=$!; wait $s' "$@" & }
+    pp x bisync --log-file "$lg";    pA=$!
+    pp x --log-file "$lg" bisync;    pB=$!
+    pp x bisync --log-file "$other"; pC=$!
+    pp x bisync "--log-file=$lg";    pD=$!
+    pp x bisyncx --log-file "$lg";   pE=$!
+    i=0
+    got=$(pids)
+    while { ! printf '%s\n' "$got" | grep -qx "$pA" || ! printf '%s\n' "$got" | grep -qx "$pB"; } && [ "$i" -lt 50 ]; do
+        sleep 0.2; i=$((i + 1)); got=$(pids)
+    done
+    for want in "$pA" "$pB"; do
+        printf '%s\n' "$got" | grep -qx "$want" || fail "(g) свой bisync $want не найден: $got"
+    done
+    for not in "$pC" "$pD" "$pE"; do
+        printf '%s\n' "$got" | grep -qx "$not" && fail "(g) чужой процесс $not принят за наш bisync"
+    done
+    kill "$pA" "$pB" "$pC" "$pD" "$pE" 2>/dev/null || true
+    wait "$pA" "$pB" "$pC" "$pD" "$pE" 2>/dev/null || true
+    ok "set-exclude останавливает идущий sync (первый/инкрементальный/recover), прерванный прогон = idle/stopped, база перестраивается по новому списку; без смены списка и без sync — ничего; процесс опознаётся по точным аргументам"
+}
+
 # --- Golden-снимки наблюдаемого контракта (test/golden/) --------------------
 # Фиксируют ТОЧНЫЙ человекочитаемый вывод, который видят пользователь и UI.
 # Переменные части нормализуются: путь WORK -> <WORK>, таймстемп -> <TS>.
@@ -1408,6 +1517,7 @@ t52_settings_exclude_cgi
 t53_exclude_prereqs
 t54_list_dirs_wrapper
 t55_pkg_version
+t56_exclude_stops_running_sync
 g01_status_configured
 g02_status_unconfigured
 g03_state_line_7field

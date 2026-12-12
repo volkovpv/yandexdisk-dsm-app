@@ -169,8 +169,20 @@ mark_resynced() {
     return 0
 }
 
+# True (and the stop flag is consumed) when set-exclude stopped the run that just ended: the
+# exclusion list changed under it, so it is neither an error nor a clean pass. exclude.applied
+# was NOT advanced, hence the next run re-baselines with --resync under the new list.
+sync_stopped() {
+    [ -f "$SYNC_ABORT" ] || return 1
+    rm -f "$SYNC_ABORT"
+    echo "[exclude] sync stopped - excluded-folder list changed; next run re-baselines with --resync" >> "$RCLONE_LOG"
+    write_sync_state idle stopped
+    return 0
+}
+
 run_bisync() {
     mkdir -p "$VAR_DIR" "$LOG_DIR" 2>/dev/null
+    rm -f "$SYNC_ABORT"               # a stop flag from an earlier run is not ours
     rotate_log "$RCLONE_LOG"          # keep rclone.log bounded on the 1 GB DS124
     # Stamp the start of every run so the log always shows recent activity, even when
     # rclone has nothing to report. rclone appends after this header (--log-file is O_APPEND).
@@ -191,6 +203,7 @@ run_bisync() {
         if _bisync --resync; then
             mark_resynced; write_sync_state idle ok; maybe_clean_local; return 0
         else
+            sync_stopped && return 0
             write_sync_state error resync-failed; return 1
         fi
     fi
@@ -199,11 +212,12 @@ run_bisync() {
     # log tail as well as in any captured output.
     _out=$(_bisync 2>&1); _rc=$?
     [ -n "$_out" ] && printf '%s\n' "$_out"
+    if [ "$_rc" -ne 0 ] && sync_stopped; then return 0; fi
     if [ "$_rc" -ne 0 ] && \
        { printf '%s\n' "$_out"; tail -n 100 "$RCLONE_LOG" 2>/dev/null; } \
          | grep -qiE 'cannot find prior|Must run --resync'; then
         echo "[auto-recover] prior listings lost — re-running with --resync"
-        if _bisync --resync; then mark_resynced; _rc=0; else _rc=1; fi
+        if _bisync --resync; then mark_resynced; _rc=0; else sync_stopped && return 0; _rc=1; fi
     fi
     if [ "$_rc" -eq 0 ]; then write_sync_state idle ok; maybe_clean_local
     else write_sync_state error "rc=$_rc"; fi
@@ -413,9 +427,16 @@ case "${1:-}" in
         # базу (--resync) — см. run_bisync.
         [ -n "$LOCAL" ] || { echo "Error: set the sync folder first (set-folder)" >&2; exit 2; }
         _xlist=$(exclude_normalize_stdin "$LOCAL") || exit 2
+        _xold=$(exclude_signature "$LOCAL")
         { [ -z "$_xlist" ] || printf '%s\n' "$_xlist"; } | write_cfg_atomic "$EXCLUDE_FILE" 0644 \
             || { echo "Error: could not write the exclusion list" >&2; exit 1; }
         echo "OK: $(printf '%s' "$_xlist" | grep -c '') excluded folder(s) saved"
+        # A sync that is running RIGHT NOW read the old list at its start and would keep uploading
+        # the newly excluded folder (and re-create it on the Disk after the user deletes it there).
+        # Ask it to stop (once, gracefully); the next run re-baselines under the new list.
+        if [ "$_xold" != "$(exclude_signature "$LOCAL")" ] && stop_running_sync; then
+            echo "Running sync asked to stop: the new list applies from the next run"
+        fi
         exit 0
         ;;
 

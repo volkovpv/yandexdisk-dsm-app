@@ -7,6 +7,10 @@
 #   FAKE_NEED_RESYNC=1 — дописать триггер recovery (только в инкрементальном прогоне)
 #   FAKE_RESYNC_MSG  — текст строки-триггера recovery; по умолчанию «cannot find prior listing»
 #   FAKE_ARGS_FILE   — если задан, сохранить туда аргументы bisync (по одному на строку)
+#   FAKE_HOLD=1      — ИНКРЕМЕНТАЛЬНЫЙ bisync «долгий»: после маркеров виснет до SIGTERM
+#   FAKE_HOLD_RESYNC=1 — то же для bisync --resync
+#   FAKE_READY       — файл, который создаётся, когда зависший bisync уже ловит SIGTERM
+#   FAKE_TERM_RC     — код выхода по SIGTERM (по умолчанию 143; 0 = «мягко завершился успешно»)
 #
 # Маркеры обязаны совпадать с контрактом count_run_transfers() в
 # spk/package/yandex-disk (см. test/check-rclone-contract.sh).
@@ -36,6 +40,15 @@ case "${1:-}" in
       if [ "$resync" -eq 0 ] && [ "${FAKE_NEED_RESYNC:-0}" = "1" ]; then
         echo "${FAKE_RESYNC_MSG:-cannot find prior listing}" >>"$log"
       fi
+    fi
+    hold=0
+    if [ "$resync" -eq 1 ]; then [ "${FAKE_HOLD_RESYNC:-0}" = "1" ] && hold=1
+    else [ "${FAKE_HOLD:-0}" = "1" ] && hold=1; fi
+    if [ "$hold" -eq 1 ]; then
+      sleep 30 >/dev/null 2>&1 & spid=$!
+      trap 'kill "$spid" 2>/dev/null; echo "NOTICE: Signal received: terminated" >>"$log"; exit "${FAKE_TERM_RC:-143}"' TERM
+      [ -n "${FAKE_READY:-}" ] && : > "$FAKE_READY"
+      wait "$spid"
     fi
     if [ "$resync" -eq 1 ]; then exit "${FAKE_RESYNC_RC:-0}"; else exit "${FAKE_RC:-0}"; fi
     ;;
