@@ -1,0 +1,398 @@
+{
+ "collect": {
+  "final": {
+   "disk_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f after-recovery.txt 2",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ],
+   "nas_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f after-recovery.txt 2",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ]
+  },
+  "steps": [
+   {
+    "collector": {
+     "attempts": [
+      [
+       "normal",
+       7
+      ],
+      [
+       "resync",
+       0
+      ]
+     ],
+     "collector_counters": {
+      "ignored": 9,
+      "lines": 20,
+      "unclassified": 1
+     },
+     "derived_counters": {
+      "add_nas_to_disk": 1
+     },
+     "engine_stats_last": {
+      "bytes": 2,
+      "checks": 8,
+      "deletedDirs": 0,
+      "deletes": 0,
+      "errors": 0,
+      "fatalError": false,
+      "renames": 0,
+      "retryError": false,
+      "serverSideCopies": 0,
+      "serverSideMoves": 0,
+      "totalTransfers": 1,
+      "transfers": 1
+     },
+     "errors": [
+      "engine.error|engine.prior_listings_missing|-|-|-|-|-",
+      "engine.error|engine.retryable_abort|-|-|-|-|-"
+     ],
+     "events_by_code": {
+      "attempt.finished": 2,
+      "attempt.started": 2,
+      "engine.copy_phase": 2,
+      "engine.error": 2,
+      "engine.message": 1,
+      "engine.result": 1,
+      "engine.stage": 2,
+      "engine.stats": 2,
+      "object.result": 1
+     },
+     "fields_present": [
+      "action",
+      "attempt",
+      "category",
+      "classified",
+      "component",
+      "counters",
+      "critical",
+      "direction",
+      "direction_source",
+      "duration_ms",
+      "engine",
+      "error_code",
+      "event",
+      "level",
+      "mode",
+      "object_type",
+      "observed_at",
+      "outcome",
+      "path",
+      "rclone_rc",
+      "recovery_signal",
+      "schema_version",
+      "seq",
+      "size_bytes",
+      "source_loc",
+      "stage",
+      "stats",
+      "time",
+      "trace_id"
+     ],
+     "http_requests_seen": {},
+     "http_retries_seen": {},
+     "objects": [
+      "nas_to_disk|add|file|after-recovery.txt|ok"
+     ],
+     "one_trace_id": true,
+     "sample_events": {
+      "attempt.finished": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "counters": {
+        "debug_dropped": 0,
+        "dropped": 0,
+        "ignored": 4,
+        "lines": 8,
+        "nonjson": 0,
+        "unclassified": 1
+       },
+       "duration_ms": "<ms>",
+       "event": "attempt.finished",
+       "level": "error",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "outcome": "error",
+       "rclone_rc": 7,
+       "recovery_signal": "engine.prior_listings_missing",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "attempt.started": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "engine": "rclone-v1.74.3-amd64",
+       "event": "attempt.started",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.copy_phase": {
+       "attempt": 2,
+       "category": "journal",
+       "component": "engine",
+       "direction": "disk_to_nas",
+       "event": "engine.copy_phase",
+       "level": "info",
+       "mode": "resync",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "resync_copy",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.error": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "critical": true,
+       "error_code": "engine.prior_listings_missing",
+       "event": "engine.error",
+       "level": "error",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "source_loc": "bisync/operations.go:200",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.message": {
+       "attempt": 1,
+       "category": "journal",
+       "classified": false,
+       "component": "engine",
+       "event": "engine.message",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "source_loc": "cmd/cmd.go:334",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.result": {
+       "attempt": 2,
+       "category": "journal",
+       "component": "engine",
+       "event": "engine.result",
+       "level": "info",
+       "mode": "resync",
+       "observed_at": "<utc-ms>",
+       "outcome": "ok",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "listings_update",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.stage": {
+       "attempt": 2,
+       "category": "journal",
+       "component": "engine",
+       "event": "engine.stage",
+       "level": "info",
+       "mode": "resync",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "listings_update",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.stats": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "engine.stats",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": null,
+       "stats": {
+        "bytes": 0,
+        "checks": 0,
+        "deletedDirs": 0,
+        "deletes": 0,
+        "errors": 1,
+        "fatalError": true,
+        "renames": 0,
+        "retryError": false,
+        "serverSideCopies": 0,
+        "serverSideMoves": 0,
+        "totalTransfers": 0,
+        "transfers": 0
+       },
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "object.result": {
+       "action": "add",
+       "attempt": 2,
+       "category": "journal",
+       "component": "engine",
+       "direction": "nas_to_disk",
+       "direction_source": "object_type",
+       "event": "object.result",
+       "level": "info",
+       "mode": "resync",
+       "object_type": "file",
+       "observed_at": "<utc-ms>",
+       "outcome": "ok",
+       "path": "after-recovery.txt",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "size_bytes": 2,
+       "stage": "resync_copy",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      }
+     },
+     "secrets_saved": {},
+     "secrets_seen_in_raw_stream": {},
+     "seq_strictly_increasing": true,
+     "time_format_ok": true,
+     "timing_fields": [],
+     "unclassified_engine_messages": [
+      "info cmd/cmd.go:334"
+     ]
+    },
+    "step": "recovery",
+    "sync_state": {
+     "counters": {
+      "deleted": 0,
+      "modified": 0,
+      "received": 0,
+      "sent": 0
+     },
+     "result": "ok",
+     "status": "idle"
+    },
+    "truth": {
+     "connect": [
+      "api 200",
+      "upload 200"
+     ],
+     "faults_applied": {},
+     "http": [
+      "api GET resources.get 200",
+      "api GET resources.list 200",
+      "api GET upload.href 200",
+      "api PATCH patch 200",
+      "upload PUT upload.put 201"
+     ],
+     "http_requests": 14,
+     "tls": [
+      "api ok",
+      "upload ok"
+     ]
+    },
+    "wrapper_messages": [
+     "wrapper.auto_recover",
+     "collector.recovery_signal"
+    ],
+    "wrapper_rc": 0
+   }
+  ]
+ },
+ "current": {
+  "final": {
+   "disk_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f after-recovery.txt 2",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ],
+   "nas_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f after-recovery.txt 2",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ]
+  },
+  "steps": [
+   {
+    "rclone_log_markers": {
+     "===== sync started": 2,
+     "cannot find prior": 1
+    },
+    "secrets_saved": {},
+    "step": "recovery",
+    "sync_state": {
+     "counters": {
+      "deleted": 0,
+      "modified": 0,
+      "received": 0,
+      "sent": 0
+     },
+     "result": "ok",
+     "status": "idle"
+    },
+    "truth": {
+     "connect": [
+      "api 200",
+      "upload 200"
+     ],
+     "faults_applied": {},
+     "http": [
+      "api GET resources.get 200",
+      "api GET resources.list 200",
+      "api GET upload.href 200",
+      "api PATCH patch 200",
+      "upload PUT upload.put 201"
+     ],
+     "http_requests": 14,
+     "tls": [
+      "api ok",
+      "upload ok"
+     ]
+    },
+    "wrapper_messages": [
+     "wrapper.auto_recover"
+    ],
+    "wrapper_rc": 0
+   }
+  ]
+ },
+ "description": "Потеря базы bisync: обычный запуск падает, обёртка повторяет с --resync",
+ "engine": "stock",
+ "scenario": "s19-recovery"
+}

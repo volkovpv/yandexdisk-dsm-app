@@ -72,3 +72,5 @@ spk/package/rclone
 *.spk.sha256
 
 audit-pr.md
+
+docs/prompt-tmp.md

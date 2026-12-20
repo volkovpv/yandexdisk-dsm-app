@@ -1,0 +1,51 @@
+{
+ "ext_delta_bytes": {
+  "amd64": 28672,
+  "arm64": 0
+ },
+ "go": "go1.26.4",
+ "module-probe-amd64": {
+  "bytes": 2212002,
+  "sha256": "2cc5eba23cc4edb64be4ef311d8ec8c1d9703e964ee4f1eddb2fc5fe6c3b3b67"
+ },
+ "module-probe-arm64": {
+  "bytes": 2162850,
+  "sha256": "a53a00452b1f9f83a7497bf28eb3d87bd7c043237ac2f970b48236b43f4c1fb7"
+ },
+ "official_amd64": {
+  "bytes": 78778530,
+  "go_version_m": [
+   "mod\tgithub.com/rclone/rclone\tv1.74.3+dirty",
+   "build\t-tags=cmount",
+   "build\tCGO_ENABLED=0",
+   "build\tvcs=git",
+   "build\tvcs.revision=37e4117f48bdef0fa1ba27f6467d7a891b0b55ba",
+   "build\tvcs.time=2026-06-05T15:20:23Z",
+   "build\tvcs.modified=true"
+  ],
+  "sha256": "9700aa1273ac73d6d0833c43ba63fe830516422cb131960b8c1a24ced789cba0"
+ },
+ "official_equals_source_build": false,
+ "patch_lines_added": 383,
+ "patch_sha256": "6aac8c8fc7715702634c391d7010c3bc2aaabcce8d14815551de030ca3c75d01",
+ "rclone-ext-amd64": {
+  "bytes": 78807202,
+  "rclone_version": "rclone v1.74.3-ydevents",
+  "sha256": "6e514c5cdb3a410ff3bbff43fb127f1305cea00a724a3ae837e76ac99613842d"
+ },
+ "rclone-ext-arm64": {
+  "bytes": 72286370,
+  "sha256": "0095603193a69f7b543f0f2f73465801bc9c88aebc0337fb676c0ee31e990fdc"
+ },
+ "rclone-src-stock-amd64": {
+  "bytes": 78778530,
+  "rclone_version": "rclone v1.74.3",
+  "sha256": "a1c13373fe6dba7bd7af243d61a0d12e09c07bc1338558394eda6052e5e76a47"
+ },
+ "rclone-src-stock-arm64": {
+  "bytes": 72286370,
+  "sha256": "414619e6cb6b768141692c1c4526a8c381626be6df69cfa466232e673506a533"
+ },
+ "rclone_commit": "37e4117f48bdef0fa1ba27f6467d7a891b0b55ba",
+ "rebuild_identical": true
+}

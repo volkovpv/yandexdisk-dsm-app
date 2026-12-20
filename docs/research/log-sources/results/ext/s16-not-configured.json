@@ -1,0 +1,57 @@
+{
+ "collect": {
+  "final": {
+   "disk_tree": [
+    "d Docs",
+    "f Docs/r.txt 7"
+   ],
+   "nas_tree": [
+    "d empty",
+    "d Отчёты",
+    "f a.txt 6",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ]
+  },
+  "steps": [
+   {
+    "collector": {
+     "attempts": [],
+     "collector_counters": {},
+     "derived_counters": {},
+     "engine_stats_last": {},
+     "errors": [],
+     "events_by_code": {},
+     "fields_present": [],
+     "http_requests_seen": {},
+     "http_retries_seen": {},
+     "objects": [],
+     "one_trace_id": true,
+     "sample_events": {},
+     "secrets_saved": {},
+     "secrets_seen_in_raw_stream": {},
+     "seq_strictly_increasing": true,
+     "time_format_ok": true,
+     "timing_fields": [],
+     "unclassified_engine_messages": []
+    },
+    "step": "notconfigured",
+    "sync_state": null,
+    "truth": {
+     "connect": [],
+     "faults_applied": {},
+     "http": [],
+     "http_requests": 0,
+     "tls": []
+    },
+    "wrapper_messages": [
+     "wrapper.not_configured"
+    ],
+    "wrapper_rc": 1
+   }
+  ]
+ },
+ "description": "Нет rclone.conf — обёртка отказывает до запуска движка",
+ "engine": "ext",
+ "scenario": "s16-not-configured"
+}

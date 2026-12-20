@@ -1,0 +1,146 @@
+{
+ "current_counters_wrong": {
+  "s01-first-run": {
+   "confirmed": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 1,
+    "sent": 3
+   },
+   "sync_state_2_1_3": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 0
+   }
+  },
+  "s02-control-4-2-1": {
+   "confirmed": {
+    "deleted": 1,
+    "modified": 2,
+    "received": 2,
+    "sent": 4
+   },
+   "sync_state_2_1_3": {
+    "deleted": 1,
+    "modified": 2,
+    "received": 3,
+    "sent": 5
+   }
+  },
+  "s06-upload-reset": {
+   "confirmed": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 1
+   },
+   "sync_state_2_1_3": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 2
+   }
+  },
+  "s18-file-vs-dir": {
+   "confirmed": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 0
+   },
+   "sync_state_2_1_3": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 1
+   }
+  },
+  "s19-recovery": {
+   "confirmed": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 1
+   },
+   "sync_state_2_1_3": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 0
+   }
+  },
+  "s21-disk-mtime-only": {
+   "confirmed": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 0
+   },
+   "sync_state_2_1_3": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 3,
+    "sent": 0
+   }
+  },
+  "s23-oauth-refresh-ok": {
+   "confirmed": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 1,
+    "sent": 3
+   },
+   "sync_state_2_1_3": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 0
+   }
+  },
+  "s25-local-permission": {
+   "confirmed": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 1
+   },
+   "sync_state_2_1_3": {
+    "deleted": 0,
+    "modified": 0,
+    "received": 0,
+    "sent": 2
+   }
+  }
+ },
+ "current_counters_wrong_count": 8,
+ "ext_differs_from_stock": [],
+ "ext_equals_stock": [
+  "s01-first-run",
+  "s02-control-4-2-1",
+  "s03-no-changes",
+  "s04-api-5xx-retry",
+  "s05-api-429-upload",
+  "s06-upload-reset",
+  "s07-proxy-refuse",
+  "s08-proxy-closed",
+  "s09-proxy-auth",
+  "s10-proxy-hang",
+  "s11-tls-unknown-ca",
+  "s12-api-401",
+  "s13-api-hang",
+  "s14-oauth-invalid-grant",
+  "s15-no-refresh-token",
+  "s16-not-configured",
+  "s17-busy",
+  "s18-file-vs-dir",
+  "s19-recovery",
+  "s20-incremental-proxy-refuse",
+  "s21-disk-mtime-only",
+  "s22-debug-dump-audit",
+  "s23-oauth-refresh-ok",
+  "s24-proxy-dns",
+  "s25-local-permission"
+ ],
+ "scenarios": 25
+}

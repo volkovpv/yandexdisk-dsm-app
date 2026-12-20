@@ -1,0 +1,199 @@
+{
+ "collect": {
+  "final": {
+   "disk_tree": [
+    "d Docs",
+    "f Docs/r.txt 7"
+   ],
+   "nas_tree": [
+    "d empty",
+    "d Отчёты",
+    "f a.txt 6",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ]
+  },
+  "steps": [
+   {
+    "collector": {
+     "attempts": [
+      [
+       "resync",
+       1
+      ]
+     ],
+     "collector_counters": {
+      "lines": 1
+     },
+     "derived_counters": {},
+     "engine_stats_last": {},
+     "errors": [
+      "engine.error|auth.no_refresh_token|-|-|-|-|-"
+     ],
+     "events_by_code": {
+      "attempt.finished": 1,
+      "attempt.started": 1,
+      "engine.error": 1
+     },
+     "fields_present": [
+      "attempt",
+      "category",
+      "component",
+      "counters",
+      "critical",
+      "duration_ms",
+      "engine",
+      "error_code",
+      "event",
+      "level",
+      "mode",
+      "observed_at",
+      "outcome",
+      "rclone_rc",
+      "schema_version",
+      "seq",
+      "source_loc",
+      "stage",
+      "time",
+      "trace_id"
+     ],
+     "http_requests_seen": {},
+     "http_retries_seen": {},
+     "objects": [],
+     "one_trace_id": true,
+     "sample_events": {
+      "attempt.finished": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "counters": {
+        "debug_dropped": 0,
+        "dropped": 0,
+        "ignored": 0,
+        "lines": 1,
+        "nonjson": 0,
+        "unclassified": 0
+       },
+       "duration_ms": "<ms>",
+       "event": "attempt.finished",
+       "level": "error",
+       "mode": "resync",
+       "observed_at": "<utc-ms>",
+       "outcome": "error",
+       "rclone_rc": 1,
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "attempt.started": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "engine": "rclone-v1.74.3-amd64",
+       "event": "attempt.started",
+       "level": "info",
+       "mode": "resync",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.error": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "critical": true,
+       "error_code": "auth.no_refresh_token",
+       "event": "engine.error",
+       "level": "error",
+       "mode": "resync",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "source_loc": "cmd/cmd.go:208",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      }
+     },
+     "secrets_saved": {},
+     "secrets_seen_in_raw_stream": {},
+     "seq_strictly_increasing": true,
+     "time_format_ok": true,
+     "timing_fields": [],
+     "unclassified_engine_messages": []
+    },
+    "step": "norefresh",
+    "sync_state": {
+     "counters": {
+      "deleted": 0,
+      "modified": 0,
+      "received": 0,
+      "sent": 0
+     },
+     "result": "resync-failed",
+     "status": "error"
+    },
+    "truth": {
+     "connect": [],
+     "faults_applied": {},
+     "http": [],
+     "http_requests": 0,
+     "tls": []
+    },
+    "wrapper_messages": [],
+    "wrapper_rc": 1
+   }
+  ]
+ },
+ "current": {
+  "final": {
+   "disk_tree": [
+    "d Docs",
+    "f Docs/r.txt 7"
+   ],
+   "nas_tree": [
+    "d empty",
+    "d Отчёты",
+    "f a.txt 6",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ]
+  },
+  "steps": [
+   {
+    "rclone_log_markers": {
+     "===== sync started": 1
+    },
+    "secrets_saved": {},
+    "step": "norefresh",
+    "sync_state": {
+     "counters": {
+      "deleted": 0,
+      "modified": 0,
+      "received": 0,
+      "sent": 0
+     },
+     "result": "resync-failed",
+     "status": "error"
+    },
+    "truth": {
+     "connect": [],
+     "faults_applied": {},
+     "http": [],
+     "http_requests": 0,
+     "tls": []
+    },
+    "wrapper_messages": [],
+    "wrapper_rc": 1
+   }
+  ]
+ },
+ "description": "В конфигурации нет refresh token — отказ до сети",
+ "engine": "stock",
+ "scenario": "s15-no-refresh-token"
+}
