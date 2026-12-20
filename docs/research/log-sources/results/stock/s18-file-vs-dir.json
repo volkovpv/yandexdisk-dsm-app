@@ -1,0 +1,616 @@
+{
+ "collect": {
+  "final": {
+   "disk_tree": [
+    "d Docs",
+    "d empty",
+    "d same",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f same/inside.txt 12",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ],
+   "nas_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f same 12",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ]
+  },
+  "steps": [
+   {
+    "collector": {
+     "attempts": [
+      [
+       "normal",
+       7
+      ],
+      [
+       "resync",
+       7
+      ]
+     ],
+     "collector_counters": {
+      "ignored": 10,
+      "lines": 41,
+      "unclassified": 1
+     },
+     "derived_counters": {
+      "dir_created_confirmed_nas": 1,
+      "object_errors": 1
+     },
+     "engine_stats_last": {
+      "bytes": 0,
+      "checks": 4,
+      "deletedDirs": 0,
+      "deletes": 0,
+      "errors": 2,
+      "fatalError": true,
+      "renames": 0,
+      "retryError": true,
+      "serverSideCopies": 0,
+      "serverSideMoves": 0,
+      "totalTransfers": 0,
+      "transfers": 0
+     },
+     "errors": [
+      "engine.error|engine.resync_required|-|-|-|-|-",
+      "engine.error|fs.is_dir_conflict|-|-|-|-|-",
+      "object.error|fs.is_dir_conflict|-|-|-|-|-"
+     ],
+     "events_by_code": {
+      "attempt.finished": 2,
+      "attempt.started": 2,
+      "change.detected": 3,
+      "change.summary": 2,
+      "check.difference": 1,
+      "check.summary": 3,
+      "conflict.detected": 1,
+      "conflict.keep": 1,
+      "conflict.rename": 1,
+      "conflict.winner": 1,
+      "dir.mtime_set": 1,
+      "engine.copy_phase": 1,
+      "engine.error": 4,
+      "engine.failed_summary": 1,
+      "engine.message": 1,
+      "engine.stage": 5,
+      "engine.stats": 2,
+      "object.error": 1,
+      "object.result": 1,
+      "op.queued": 1
+     },
+     "fields_present": [
+      "action",
+      "attempt",
+      "category",
+      "cause_seq",
+      "change",
+      "changes",
+      "classified",
+      "component",
+      "conflict",
+      "count",
+      "counters",
+      "critical",
+      "deleted",
+      "difference",
+      "direction",
+      "duration_ms",
+      "engine",
+      "error_code",
+      "errors",
+      "event",
+      "level",
+      "mode",
+      "modified",
+      "new",
+      "object_type",
+      "observed_at",
+      "outcome",
+      "path",
+      "path_known",
+      "path_to",
+      "phase",
+      "rclone_rc",
+      "recovery_signal",
+      "schema_version",
+      "seq",
+      "side",
+      "source_loc",
+      "stage",
+      "stats",
+      "time",
+      "trace_id",
+      "what"
+     ],
+     "http_requests_seen": {},
+     "http_retries_seen": {},
+     "objects": [
+      "disk|None|file|same/inside.txt|fs.is_dir_conflict",
+      "nas|mkdir|dir|same|ok"
+     ],
+     "one_trace_id": true,
+     "sample_events": {
+      "attempt.finished": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "counters": {
+        "debug_dropped": 0,
+        "dropped": 0,
+        "ignored": 6,
+        "lines": 28,
+        "nonjson": 0,
+        "unclassified": 1
+       },
+       "duration_ms": "<ms>",
+       "event": "attempt.finished",
+       "level": "error",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "outcome": "error",
+       "rclone_rc": 7,
+       "recovery_signal": "engine.resync_required",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "attempt.started": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "engine": "rclone-v1.74.3-amd64",
+       "event": "attempt.started",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "change.detected": {
+       "attempt": 1,
+       "category": "journal",
+       "change": "new",
+       "component": "engine",
+       "event": "change.detected",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "path": "same",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "disk",
+       "stage": "compare",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "change.summary": {
+       "attempt": 1,
+       "category": "journal",
+       "changes": 1,
+       "component": "engine",
+       "deleted": 0,
+       "event": "change.summary",
+       "level": "info",
+       "mode": "normal",
+       "modified": 0,
+       "new": 1,
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "nas",
+       "stage": "compare",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "check.difference": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "difference": "missing_on_other_side",
+       "event": "check.difference",
+       "level": "warning",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "path": "same",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "nas",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "check.summary": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "count": 1,
+       "event": "check.summary",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "disk",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>",
+       "what": "differences_found"
+      },
+      "conflict.detected": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "conflict": "both_changed",
+       "event": "conflict.detected",
+       "level": "warning",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "path": "same",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "conflict.keep": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "conflict.keep",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "outcome": "planned",
+       "path": "same",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "nas",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "conflict.rename": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "conflict.rename",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "outcome": "planned",
+       "path_to": "same.conflict1",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "disk",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "conflict.winner": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "conflict.winner",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "nas",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "dir.mtime_set": {
+       "attempt": 2,
+       "category": "journal",
+       "component": "engine",
+       "event": "dir.mtime_set",
+       "level": "info",
+       "mode": "resync",
+       "object_type": "dir",
+       "observed_at": "<utc-ms>",
+       "path": "same",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "nas",
+       "stage": "resync_copy",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.copy_phase": {
+       "attempt": 2,
+       "category": "journal",
+       "component": "engine",
+       "direction": "disk_to_nas",
+       "event": "engine.copy_phase",
+       "level": "info",
+       "mode": "resync",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "resync_copy",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.error": {
+       "attempt": 1,
+       "category": "journal",
+       "cause_seq": "<cause_seq>",
+       "component": "engine",
+       "error_code": "engine.resync_required",
+       "event": "engine.error",
+       "level": "error",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "phase": "apply",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "source_loc": "bisync/operations.go:210",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.failed_summary": {
+       "attempt": 2,
+       "category": "journal",
+       "cause_seq": "<cause_seq>",
+       "component": "engine",
+       "errors": 2,
+       "event": "engine.failed_summary",
+       "level": "info",
+       "mode": "resync",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "resync_copy",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.message": {
+       "attempt": 1,
+       "category": "journal",
+       "classified": false,
+       "component": "engine",
+       "event": "engine.message",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "source_loc": "cmd/cmd.go:334",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.stage": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "engine.stage",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.stats": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "engine.stats",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "apply",
+       "stats": {
+        "bytes": 0,
+        "checks": 17,
+        "deletedDirs": 0,
+        "deletes": 0,
+        "errors": 1,
+        "fatalError": true,
+        "renames": 0,
+        "retryError": false,
+        "serverSideCopies": 0,
+        "serverSideMoves": 0,
+        "totalTransfers": 0,
+        "transfers": 0
+       },
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "object.error": {
+       "attempt": 2,
+       "category": "journal",
+       "component": "engine",
+       "error_code": "fs.is_dir_conflict",
+       "event": "object.error",
+       "level": "error",
+       "mode": "resync",
+       "object_type": "file",
+       "observed_at": "<utc-ms>",
+       "path": "same/inside.txt",
+       "phase": "resync_copy",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "disk",
+       "source_loc": "operations/copy.go:347",
+       "stage": "resync_copy",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "object.result": {
+       "action": "mkdir",
+       "attempt": 2,
+       "category": "journal",
+       "component": "engine",
+       "event": "object.result",
+       "level": "info",
+       "mode": "resync",
+       "object_type": "dir",
+       "observed_at": "<utc-ms>",
+       "outcome": "ok",
+       "path": "same",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "nas",
+       "stage": "resync_copy",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "op.queued": {
+       "action": "copy",
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "direction": "nas_to_disk",
+       "event": "op.queued",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "path": "same",
+       "path_known": true,
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      }
+     },
+     "secrets_saved": {},
+     "secrets_seen_in_raw_stream": {},
+     "seq_strictly_increasing": true,
+     "time_format_ok": true,
+     "timing_fields": [],
+     "unclassified_engine_messages": [
+      "info cmd/cmd.go:334"
+     ]
+    },
+    "step": "conflict",
+    "sync_state": {
+     "counters": {
+      "deleted": 0,
+      "modified": 0,
+      "received": 0,
+      "sent": 0
+     },
+     "result": "rc=1",
+     "status": "error"
+    },
+    "truth": {
+     "connect": [
+      "api 200",
+      "download 200"
+     ],
+     "faults_applied": {},
+     "http": [
+      "api GET download.href 200",
+      "api GET resources.get 200",
+      "api GET resources.list 200",
+      "download GET download.get 200"
+     ],
+     "http_requests": 16,
+     "tls": [
+      "api ok",
+      "download ok"
+     ]
+    },
+    "wrapper_messages": [
+     "wrapper.auto_recover",
+     "collector.recovery_signal"
+    ],
+    "wrapper_rc": 1
+   }
+  ]
+ },
+ "current": {
+  "final": {
+   "disk_tree": [
+    "d Docs",
+    "d empty",
+    "d same",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f same/inside.txt 12",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ],
+   "nas_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f same 12",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ]
+  },
+  "steps": [
+   {
+    "rclone_log_markers": {
+     "===== sync started": 2,
+     "Must run --resync": 2,
+     "Queue copy to Path2": 1
+    },
+    "secrets_saved": {},
+    "step": "conflict",
+    "sync_state": {
+     "counters": {
+      "deleted": 0,
+      "modified": 0,
+      "received": 0,
+      "sent": 1
+     },
+     "result": "rc=1",
+     "status": "error"
+    },
+    "truth": {
+     "connect": [
+      "api 200",
+      "download 200"
+     ],
+     "faults_applied": {},
+     "http": [
+      "api GET download.href 200",
+      "api GET resources.get 200",
+      "api GET resources.list 200",
+      "download GET download.get 200"
+     ],
+     "http_requests": 16,
+     "tls": [
+      "api ok",
+      "download ok"
+     ]
+    },
+    "wrapper_messages": [
+     "wrapper.auto_recover"
+    ],
+    "wrapper_rc": 1
+   }
+  ]
+ },
+ "description": "На NAS файл, на Диске папка с тем же именем",
+ "engine": "stock",
+ "scenario": "s18-file-vs-dir"
+}

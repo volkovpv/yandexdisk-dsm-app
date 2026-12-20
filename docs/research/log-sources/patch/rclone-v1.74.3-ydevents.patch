@@ -1,0 +1,457 @@
+diff --git a/fs/fshttp/http.go b/fs/fshttp/http.go
+index 626cdca..6ef6fea 100644
+--- a/fs/fshttp/http.go
++++ b/fs/fshttp/http.go
+@@ -528,7 +528,11 @@ func (t *Transport) RoundTrip(req *http.Request) (resp *http.Response, err error
+ 		}
+ 	}
+ 	// Do round trip
++	req, ydTr := t.ydBegin(req)
+ 	resp, err = t.Transport.RoundTrip(req)
++	if ydTr != nil {
++		ydTr.ydEnd(resp, err)
++	}
+ 	// Logf response
+ 	if t.dump&(fs.DumpHeaders|fs.DumpBodies|fs.DumpAuth|fs.DumpRequests|fs.DumpResponses) != 0 {
+ 		logMutex.Lock()
+diff --git a/fs/fshttp/ydtrace.go b/fs/fshttp/ydtrace.go
+new file mode 100644
+index 0000000..45cfde1
+--- /dev/null
++++ b/fs/fshttp/ydtrace.go
+@@ -0,0 +1,311 @@
++// Typed per-request diagnostics for yandexdisk-dsm-app (research prototype).
++//
++// For every HTTP round trip it records which host role was contacted, the
++// operation template, the outcome and the timing of each connection phase
++// using net/http/httptrace. Nothing from the URL query, headers or bodies
++// is emitted, and no correlation headers are added to requests.
++
++package fshttp
++
++import (
++	"context"
++	"crypto/tls"
++	"crypto/x509"
++	"errors"
++	"io"
++	"net"
++	"net/http"
++	"net/http/httptrace"
++	"os"
++	"regexp"
++	"strings"
++	"sync"
++	"syscall"
++	"time"
++
++	"github.com/rclone/rclone/lib/ydevents"
++)
++
++var (
++	ydUploadHost   = regexp.MustCompile(`^uploader[0-9a-z]*\.disk\.yandex\.(net|ru|com)$`)
++	ydDownloadHost = regexp.MustCompile(`^downloader[0-9a-z]*\.disk\.yandex\.(net|ru|com)$`)
++	ydRequestID    = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
++)
++
++func ydHostRole(host string) string {
++	h := strings.ToLower(host)
++	if i := strings.LastIndexByte(h, ':'); i >= 0 {
++		h = h[:i]
++	}
++	switch {
++	case strings.HasPrefix(h, "cloud-api.yandex."):
++		return "api"
++	case strings.HasPrefix(h, "oauth.yandex."):
++		return "oauth"
++	case ydUploadHost.MatchString(h):
++		return "upload"
++	case ydDownloadHost.MatchString(h):
++		return "download"
++	}
++	return "other"
++}
++
++func ydEndpoint(role, path string) string {
++	switch role {
++	case "api":
++		switch strings.TrimSuffix(path, "/") {
++		case "/v1/disk/resources":
++			return "resources"
++		case "/v1/disk/resources/upload":
++			return "resources/upload"
++		case "/v1/disk/resources/download":
++			return "resources/download"
++		case "/v1/disk":
++			return "disk"
++		}
++		if strings.HasPrefix(path, "/v1/disk/operations/") {
++			return "operations/{id}"
++		}
++		return "other"
++	case "oauth":
++		if path == "/token" {
++			return "token"
++		}
++		return "other"
++	case "upload":
++		return "upload-target/{id}"
++	case "download":
++		return "disk/{id}"
++	}
++	return "other"
++}
++
++// ydErrorCode maps a transport error to a stable code without its text.
++func ydErrorCode(err error) string {
++	if err == nil {
++		return ""
++	}
++	var dnsErr *net.DNSError
++	var certErr x509.UnknownAuthorityError
++	var hostErr x509.HostnameError
++	var invErr x509.CertificateInvalidError
++	var recErr tls.RecordHeaderError
++	var opErr *net.OpError
++	s := err.Error()
++	// A non-200 answer to CONNECT is returned by net/http as a bare status text.
++	switch s {
++	case "Forbidden":
++		return "proxy.rejected"
++	case "Proxy Authentication Required":
++		return "proxy.auth_required"
++	case "Bad Gateway", "Service Unavailable", "Gateway Timeout":
++		return "proxy.upstream_failed"
++	}
++	switch {
++	case strings.Contains(s, "proxyconnect"):
++		switch {
++		case errors.As(err, &dnsErr):
++			return "proxy.dns"
++		case errors.Is(err, syscall.ECONNREFUSED):
++			return "proxy.refused"
++		case os.IsTimeout(err) || errors.Is(err, os.ErrDeadlineExceeded):
++			return "proxy.timeout"
++		}
++		return "proxy.connect"
++	case errors.As(err, &dnsErr):
++		return "dns.lookup"
++	case errors.As(err, &certErr):
++		return "tls.unknown_authority"
++	case errors.As(err, &hostErr):
++		return "tls.hostname_mismatch"
++	case errors.As(err, &invErr):
++		return "tls.certificate_invalid"
++	case errors.As(err, &recErr):
++		return "tls.record_header"
++	case errors.Is(err, syscall.ECONNREFUSED):
++		return "tcp.refused"
++	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
++		return "net.reset"
++	case os.IsTimeout(err) || errors.Is(err, os.ErrDeadlineExceeded):
++		return "net.timeout"
++	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
++		return "net.eof"
++	case errors.Is(err, context.Canceled):
++		return "canceled"
++	case errors.As(err, &opErr):
++		return "net." + opErr.Op
++	}
++	return "unknown"
++}
++
++type ydTrace struct {
++	mu                       sync.Mutex
++	id                       uint64
++	start                    time.Time
++	role, method, endpoint   string
++	viaProxy                 bool
++	reused, wasIdle, gotConn bool
++	dnsStart, dnsDone        time.Time
++	conStart, conDone        time.Time
++	conErr                   bool
++	tlsStart, tlsDone        time.Time
++	tlsErr                   bool
++	wrote, firstByte         time.Time
++	bytesOut                 int64
++}
++
++func (t *Transport) ydBegin(req *http.Request) (*http.Request, *ydTrace) {
++	if !ydevents.Enabled() {
++		return req, nil
++	}
++	tr := &ydTrace{
++		id:       ydevents.NextID(),
++		start:    time.Now(),
++		role:     ydHostRole(req.URL.Host),
++		method:   req.Method,
++		bytesOut: req.ContentLength,
++	}
++	tr.endpoint = ydEndpoint(tr.role, req.URL.Path)
++	if t.Transport.Proxy != nil {
++		if u, err := t.Transport.Proxy(req); err == nil && u != nil {
++			tr.viaProxy = true
++		}
++	}
++	ct := &httptrace.ClientTrace{
++		GotConn: func(info httptrace.GotConnInfo) {
++			tr.mu.Lock()
++			tr.gotConn, tr.reused, tr.wasIdle = true, info.Reused, info.WasIdle
++			tr.mu.Unlock()
++		},
++		DNSStart: func(httptrace.DNSStartInfo) { tr.mu.Lock(); tr.dnsStart = time.Now(); tr.mu.Unlock() },
++		DNSDone:  func(httptrace.DNSDoneInfo) { tr.mu.Lock(); tr.dnsDone = time.Now(); tr.mu.Unlock() },
++		ConnectStart: func(_, _ string) {
++			tr.mu.Lock()
++			if tr.conStart.IsZero() {
++				tr.conStart = time.Now()
++			}
++			tr.mu.Unlock()
++		},
++		ConnectDone: func(_, _ string, err error) {
++			tr.mu.Lock()
++			tr.conDone = time.Now()
++			tr.conErr = err != nil
++			tr.mu.Unlock()
++		},
++		TLSHandshakeStart: func() { tr.mu.Lock(); tr.tlsStart = time.Now(); tr.mu.Unlock() },
++		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
++			tr.mu.Lock()
++			tr.tlsDone = time.Now()
++			tr.tlsErr = err != nil
++			tr.mu.Unlock()
++		},
++		WroteRequest:         func(httptrace.WroteRequestInfo) { tr.mu.Lock(); tr.wrote = time.Now(); tr.mu.Unlock() },
++		GotFirstResponseByte: func() { tr.mu.Lock(); tr.firstByte = time.Now(); tr.mu.Unlock() },
++	}
++	return req.WithContext(httptrace.WithClientTrace(req.Context(), ct)), tr
++}
++
++func (tr *ydTrace) since(t time.Time) any {
++	if t.IsZero() {
++		return nil
++	}
++	return ydevents.Ms(t.Sub(tr.start))
++}
++
++func span(a, b time.Time) any {
++	if a.IsZero() || b.IsZero() {
++		return nil
++	}
++	return ydevents.Ms(b.Sub(a))
++}
++
++// ydEnd emits the request event and wraps the body to report its end.
++func (tr *ydTrace) ydEnd(resp *http.Response, err error) {
++	tr.mu.Lock()
++	defer tr.mu.Unlock()
++	now := time.Now()
++	f := map[string]any{
++		"req_id": tr.id, "host_role": tr.role, "method": tr.method, "endpoint": tr.endpoint,
++		"proxy": tr.viaProxy, "reused": tr.reused, "was_idle": tr.wasIdle,
++		"dns_ms": span(tr.dnsStart, tr.dnsDone), "connect_ms": span(tr.conStart, tr.conDone),
++		"tls_ms": span(tr.tlsStart, tr.tlsDone), "wrote_ms": tr.since(tr.wrote),
++		"ttfb_ms": tr.since(tr.firstByte), "headers_ms": ydevents.Ms(now.Sub(tr.start)),
++	}
++	if tr.bytesOut >= 0 {
++		f["bytes_out"] = tr.bytesOut
++	}
++	if tr.reused {
++		f["dns_skipped"], f["connect_skipped"], f["tls_skipped"] = true, true, true
++	} else if tr.dnsStart.IsZero() && tr.gotConn {
++		f["dns_skipped"] = true // IP literal (e.g. proxy address) - no lookup needed
++	}
++	if err != nil {
++		f["error_code"] = ydErrorCode(err)
++		switch {
++		case !tr.dnsStart.IsZero() && tr.dnsDone.IsZero():
++			f["phase_failed"] = "dns"
++		case tr.conErr || (!tr.conStart.IsZero() && tr.conDone.IsZero()):
++			f["phase_failed"] = "connect"
++		case tr.viaProxy && !tr.conDone.IsZero() && tr.tlsStart.IsZero() && !tr.gotConn:
++			f["phase_failed"] = "proxy_connect"
++		case tr.tlsErr || (!tr.tlsStart.IsZero() && tr.tlsDone.IsZero()):
++			f["phase_failed"] = "tls"
++		case tr.wrote.IsZero():
++			f["phase_failed"] = "write_request"
++		default:
++			f["phase_failed"] = "wait_response"
++		}
++	} else {
++		f["status"] = resp.StatusCode
++		if v := resp.Header.Get("Yandex-Cloud-Request-ID"); ydRequestID.MatchString(v) {
++			f["server_request_id"] = v
++		}
++		if v := resp.Header.Get("Retry-After"); v != "" && len(v) < 40 {
++			f["retry_after"] = v
++		}
++	}
++	for k, v := range f {
++		if v == nil {
++			delete(f, k)
++		}
++	}
++	ydevents.Emit("http", f)
++	if err == nil && resp.Body != nil {
++		resp.Body = &ydBody{ReadCloser: resp.Body, tr: tr}
++	}
++}
++
++type ydBody struct {
++	io.ReadCloser
++	tr   *ydTrace
++	n    int64
++	once sync.Once
++}
++
++func (b *ydBody) Read(p []byte) (int, error) {
++	n, err := b.ReadCloser.Read(p)
++	b.n += int64(n)
++	if err != nil {
++		b.finish(err)
++	}
++	return n, err
++}
++
++func (b *ydBody) Close() error {
++	b.finish(nil)
++	return b.ReadCloser.Close()
++}
++
++func (b *ydBody) finish(err error) {
++	b.once.Do(func() {
++		f := map[string]any{"req_id": b.tr.id, "host_role": b.tr.role, "endpoint": b.tr.endpoint,
++			"bytes_in": b.n, "body_ms": ydevents.Ms(time.Since(b.tr.start))}
++		if err != nil && err != io.EOF {
++			f["error_code"] = ydErrorCode(err)
++		}
++		if err == nil {
++			f["closed_early"] = true
++		}
++		ydevents.Emit("http.body", f)
++	})
++}
+diff --git a/fs/pacer.go b/fs/pacer.go
+index f08d521..16515f2 100644
+--- a/fs/pacer.go
++++ b/fs/pacer.go
+@@ -8,6 +8,7 @@ import (
+ 
+ 	"github.com/rclone/rclone/fs/fserrors"
+ 	"github.com/rclone/rclone/lib/pacer"
++	"github.com/rclone/rclone/lib/ydevents"
+ )
+ 
+ // Pacer is a simple wrapper around a pacer.Pacer with logging.
+@@ -43,6 +44,7 @@ func (d *logCalculator) Calculate(state pacer.State) time.Duration {
+ 		if newSleepTime != oldSleepTime {
+ 			Debugf("pacer", "Rate limited, increasing sleep to %v", newSleepTime)
+ 		}
++		ydevents.Emit("backoff", map[string]any{"sleep_ms": ydevents.Ms(newSleepTime), "retry": state.ConsecutiveRetries})
+ 	} else {
+ 		if newSleepTime != oldSleepTime {
+ 			Debugf("pacer", "Reducing sleep to %v", newSleepTime)
+@@ -86,7 +88,21 @@ func pacerInvoker(try, retries int, f pacer.Paced) (retry bool, err error) {
+ 	retry, err = f()
+ 	if retry {
+ 		Debugf("pacer", "low level retry %d/%d (error %v)", try, retries, err)
++		ydevents.Emit("retry", map[string]any{"retry": try, "retry_max": retries, "error_code": ydRetryCode(err)})
+ 		err = fserrors.RetryError(err)
+ 	}
+ 	return
+ }
++
++// ydRetryCode gives a safe code for a retried error (no message text).
++// Yandex API errors render as "[NNN - Name] ..."; anything else is a transport error.
++func ydRetryCode(err error) string {
++	if err == nil {
++		return "unknown"
++	}
++	s := err.Error()
++	if len(s) > 5 && s[0] == '[' && s[1] >= '1' && s[1] <= '5' && s[4] == ' ' {
++		return "http." + s[1:4]
++	}
++	return "transport"
++}
+diff --git a/lib/ydevents/ydevents.go b/lib/ydevents/ydevents.go
+new file mode 100644
+index 0000000..72be8b2
+--- /dev/null
++++ b/lib/ydevents/ydevents.go
+@@ -0,0 +1,76 @@
++// Package ydevents writes typed, allow-listed diagnostic events to a
++// separate file descriptor for the yandexdisk-dsm-app package.
++//
++// Research prototype (docs/research/log-sources in yandexdisk-dsm-app).
++// The channel is enabled only when RCLONE_YD_EVENTS_FD names an inherited
++// file descriptor (>= 3). Events never contain URLs with query strings,
++// headers, bodies, tokens or file contents: callers pass only typed values.
++package ydevents
++
++import (
++	"encoding/json"
++	"os"
++	"strconv"
++	"sync"
++	"sync/atomic"
++	"time"
++)
++
++var (
++	once sync.Once
++	out  *os.File
++	mu   sync.Mutex
++	seq  atomic.Uint64
++)
++
++func writer() *os.File {
++	once.Do(func() {
++		s := os.Getenv("RCLONE_YD_EVENTS_FD")
++		if s == "" {
++			return
++		}
++		fd, err := strconv.Atoi(s)
++		if err != nil || fd < 3 {
++			return
++		}
++		out = os.NewFile(uintptr(fd), "yd-events")
++	})
++	return out
++}
++
++// Enabled reports whether the event channel is configured.
++func Enabled() bool {
++	return writer() != nil
++}
++
++// NextID returns a process-unique id for correlating related events.
++func NextID() uint64 {
++	return seq.Add(1)
++}
++
++// Emit writes one JSON line. Errors are ignored: diagnostics must never
++// change the outcome of a transfer.
++func Emit(ev string, fields map[string]any) {
++	w := writer()
++	if w == nil {
++		return
++	}
++	fields["ev"] = ev
++	fields["time"] = time.Now().Format(time.RFC3339Nano)
++	b, err := json.Marshal(fields)
++	if err != nil {
++		return
++	}
++	b = append(b, '\n')
++	mu.Lock()
++	_, _ = w.Write(b)
++	mu.Unlock()
++}
++
++// Ms converts a duration to milliseconds with microsecond precision (>= 0).
++func Ms(d time.Duration) float64 {
++	if d < 0 {
++		return 0
++	}
++	return float64(d/time.Microsecond) / 1000
++}

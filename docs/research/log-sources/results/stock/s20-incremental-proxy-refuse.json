@@ -1,0 +1,305 @@
+{
+ "collect": {
+  "final": {
+   "disk_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ],
+   "nas_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f pending.txt 2",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ]
+  },
+  "steps": [
+   {
+    "collector": {
+     "attempts": [
+      [
+       "normal",
+       7
+      ]
+     ],
+     "collector_counters": {
+      "ignored": 4,
+      "lines": 12
+     },
+     "derived_counters": {},
+     "engine_stats_last": {
+      "bytes": 0,
+      "checks": 6,
+      "deletedDirs": 0,
+      "deletes": 0,
+      "errors": 2,
+      "fatalError": true,
+      "renames": 0,
+      "retryError": true,
+      "serverSideCopies": 0,
+      "serverSideMoves": 0,
+      "totalTransfers": 0,
+      "transfers": 0
+     },
+     "errors": [
+      "engine.error|engine.listing_failed|-|-|-|-|-",
+      "engine.error|engine.retryable_abort|-|-|-|-|-",
+      "engine.error|proxy.rejected|api|GET|resources|-|-"
+     ],
+     "events_by_code": {
+      "attempt.finished": 1,
+      "attempt.started": 1,
+      "engine.error": 5,
+      "engine.failed_summary": 1,
+      "engine.stage": 1,
+      "engine.stats": 1
+     },
+     "fields_present": [
+      "attempt",
+      "category",
+      "cause_seq",
+      "component",
+      "counters",
+      "critical",
+      "duration_ms",
+      "endpoint",
+      "engine",
+      "error_code",
+      "errors",
+      "event",
+      "host_role",
+      "level",
+      "method",
+      "mode",
+      "observed_at",
+      "outcome",
+      "phase",
+      "rclone_rc",
+      "schema_version",
+      "seq",
+      "side",
+      "source_loc",
+      "stage",
+      "stats",
+      "time",
+      "trace_id"
+     ],
+     "http_requests_seen": {},
+     "http_retries_seen": {},
+     "objects": [],
+     "one_trace_id": true,
+     "sample_events": {
+      "attempt.finished": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "counters": {
+        "debug_dropped": 0,
+        "dropped": 0,
+        "ignored": 4,
+        "lines": 12,
+        "nonjson": 0,
+        "unclassified": 0
+       },
+       "duration_ms": "<ms>",
+       "event": "attempt.finished",
+       "level": "error",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "outcome": "error",
+       "rclone_rc": 7,
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "listing",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "attempt.started": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "engine": "rclone-v1.74.3-amd64",
+       "event": "attempt.started",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.error": {
+       "attempt": 1,
+       "category": "journal",
+       "cause_seq": "<cause_seq>",
+       "component": "engine",
+       "error_code": "engine.retryable_abort",
+       "event": "engine.error",
+       "level": "error",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "phase": "listing",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "source_loc": "bisync/operations.go:201",
+       "stage": "listing",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.failed_summary": {
+       "attempt": 1,
+       "category": "journal",
+       "cause_seq": "<cause_seq>",
+       "component": "engine",
+       "errors": 2,
+       "event": "engine.failed_summary",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "listing",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.stage": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "engine.stage",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "listing",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.stats": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "engine.stats",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "listing",
+       "stats": {
+        "bytes": 0,
+        "checks": 6,
+        "deletedDirs": 0,
+        "deletes": 0,
+        "errors": 2,
+        "fatalError": true,
+        "renames": 0,
+        "retryError": true,
+        "serverSideCopies": 0,
+        "serverSideMoves": 0,
+        "totalTransfers": 0,
+        "transfers": 0
+       },
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      }
+     },
+     "secrets_saved": {},
+     "secrets_seen_in_raw_stream": {},
+     "seq_strictly_increasing": true,
+     "time_format_ok": true,
+     "timing_fields": [],
+     "unclassified_engine_messages": []
+    },
+    "step": "refuse",
+    "sync_state": {
+     "counters": {
+      "deleted": 0,
+      "modified": 0,
+      "received": 0,
+      "sent": 0
+     },
+     "result": "rc=7",
+     "status": "error"
+    },
+    "truth": {
+     "connect": [
+      "api 403"
+     ],
+     "faults_applied": {},
+     "http": [],
+     "http_requests": 0,
+     "tls": []
+    },
+    "wrapper_messages": [],
+    "wrapper_rc": 7
+   }
+  ]
+ },
+ "current": {
+  "final": {
+   "disk_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ],
+   "nas_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f pending.txt 2",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ]
+  },
+  "steps": [
+   {
+    "rclone_log_markers": {
+     "===== sync started": 2
+    },
+    "secrets_saved": {},
+    "step": "refuse",
+    "sync_state": {
+     "counters": {
+      "deleted": 0,
+      "modified": 0,
+      "received": 0,
+      "sent": 0
+     },
+     "result": "rc=7",
+     "status": "error"
+    },
+    "truth": {
+     "connect": [
+      "api 403"
+     ],
+     "faults_applied": {},
+     "http": [],
+     "http_requests": 0,
+     "tls": []
+    },
+    "wrapper_messages": [],
+    "wrapper_rc": 7
+   }
+  ]
+ },
+ "description": "После успешной базы прокси начинает отвечать 403 — обычный (не первый) запуск",
+ "engine": "stock",
+ "scenario": "s20-incremental-proxy-refuse"
+}

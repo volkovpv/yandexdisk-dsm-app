@@ -1,0 +1,419 @@
+{
+ "collect": {
+  "final": {
+   "disk_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f up.txt 10",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ],
+   "nas_tree": [
+    "d Docs",
+    "d empty",
+    "d Отчёты",
+    "f Docs/r.txt 7",
+    "f a.txt 6",
+    "f up.txt 10",
+    "f x.txt 14",
+    "f Отчёты/май.pdf 13"
+   ]
+  },
+  "steps": [
+   {
+    "collector": {
+     "attempts": [
+      [
+       "normal",
+       0
+      ]
+     ],
+     "collector_counters": {
+      "debug_dropped": 195,
+      "ignored": 4,
+      "lines": 222,
+      "nonjson": 1
+     },
+     "derived_counters": {
+      "add_nas_to_disk": 1
+     },
+     "engine_stats_last": {
+      "bytes": 20,
+      "checks": 15,
+      "deletedDirs": 0,
+      "deletes": 0,
+      "errors": 0,
+      "fatalError": false,
+      "renames": 0,
+      "retryError": false,
+      "serverSideCopies": 0,
+      "serverSideMoves": 0,
+      "totalTransfers": 1,
+      "transfers": 1
+     },
+     "errors": [],
+     "events_by_code": {
+      "attempt.finished": 1,
+      "attempt.started": 1,
+      "change.detected": 1,
+      "change.summary": 1,
+      "engine.copy_phase": 1,
+      "engine.result": 1,
+      "engine.stage": 5,
+      "engine.stats": 1,
+      "engine.stderr": 1,
+      "http.backoff": 8,
+      "http.retry": 2,
+      "object.result": 1,
+      "op.queued": 1
+     },
+     "fields_present": [
+      "action",
+      "api_error",
+      "attempt",
+      "backoff",
+      "category",
+      "change",
+      "changes",
+      "component",
+      "counters",
+      "deleted",
+      "direction",
+      "direction_source",
+      "duration_ms",
+      "endpoint",
+      "engine",
+      "error_code",
+      "event",
+      "host_role",
+      "http_status",
+      "level",
+      "method",
+      "mode",
+      "modified",
+      "new",
+      "object_type",
+      "observed_at",
+      "outcome",
+      "path",
+      "path_known",
+      "rclone_rc",
+      "retry",
+      "retry_max",
+      "retry_scope",
+      "retry_source",
+      "schema_version",
+      "seq",
+      "side",
+      "size_bytes",
+      "sleep_ms",
+      "stage",
+      "stats",
+      "time",
+      "trace_id"
+     ],
+     "http_requests_seen": {},
+     "http_retries_seen": {
+      "engine_debug api.http_500": 1,
+      "engine_debug net.closed": 1
+     },
+     "objects": [
+      "nas_to_disk|add|file|up.txt|ok"
+     ],
+     "one_trace_id": true,
+     "sample_events": {
+      "attempt.finished": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "counters": {
+        "debug_dropped": 195,
+        "dropped": 0,
+        "ignored": 4,
+        "lines": 222,
+        "nonjson": 1,
+        "unclassified": 0
+       },
+       "duration_ms": "<ms>",
+       "event": "attempt.finished",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "outcome": "ok",
+       "rclone_rc": 0,
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "listings_update",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "attempt.started": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "engine": "rclone-v1.74.3-amd64",
+       "event": "attempt.started",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "change.detected": {
+       "attempt": 1,
+       "category": "journal",
+       "change": "new",
+       "component": "engine",
+       "event": "change.detected",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "path": "up.txt",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "nas",
+       "stage": "compare",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "change.summary": {
+       "attempt": 1,
+       "category": "journal",
+       "changes": 1,
+       "component": "engine",
+       "deleted": 0,
+       "event": "change.summary",
+       "level": "info",
+       "mode": "normal",
+       "modified": 0,
+       "new": 1,
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "side": "nas",
+       "stage": "compare",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.copy_phase": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "direction": "nas_to_disk",
+       "event": "engine.copy_phase",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.result": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "engine.result",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "outcome": "ok",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "listings_update",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.stage": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "engine.stage",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.stats": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "event": "engine.stats",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "listings_update",
+       "stats": {
+        "bytes": 20,
+        "checks": 15,
+        "deletedDirs": 0,
+        "deletes": 0,
+        "errors": 0,
+        "fatalError": false,
+        "renames": 0,
+        "retryError": false,
+        "serverSideCopies": 0,
+        "serverSideMoves": 0,
+        "totalTransfers": 1,
+        "transfers": 1
+       },
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "engine.stderr": {
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "error_code": "unknown",
+       "event": "engine.stderr",
+       "level": "warning",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": null,
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "http.backoff": {
+       "attempt": 1,
+       "backoff": "decrease",
+       "category": "journal",
+       "component": "engine",
+       "event": "http.backoff",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "retry_source": "engine_debug",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "sleep_ms": "<ms>",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "http.retry": {
+       "api_error": "InternalServerError",
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "error_code": "api.http_500",
+       "event": "http.retry",
+       "http_status": 500,
+       "level": "warning",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "retry": 1,
+       "retry_max": 10,
+       "retry_scope": "request",
+       "retry_source": "engine_debug",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "object.result": {
+       "action": "add",
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "direction": "nas_to_disk",
+       "direction_source": "object_type",
+       "event": "object.result",
+       "level": "info",
+       "mode": "normal",
+       "object_type": "file",
+       "observed_at": "<utc-ms>",
+       "outcome": "ok",
+       "path": "up.txt",
+       "schema_version": 1,
+       "seq": "<seq>",
+       "size_bytes": 10,
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      },
+      "op.queued": {
+       "action": "copy",
+       "attempt": 1,
+       "category": "journal",
+       "component": "engine",
+       "direction": "nas_to_disk",
+       "event": "op.queued",
+       "level": "info",
+       "mode": "normal",
+       "observed_at": "<utc-ms>",
+       "path": "up.txt",
+       "path_known": true,
+       "schema_version": 1,
+       "seq": "<seq>",
+       "stage": "apply",
+       "time": "<utc-ms>",
+       "trace_id": "<trace_id>"
+      }
+     },
+     "secrets_saved": {},
+     "secrets_seen_in_raw_stream": {
+      "sign": 4
+     },
+     "seq_strictly_increasing": true,
+     "time_format_ok": true,
+     "timing_fields": [],
+     "unclassified_engine_messages": []
+    },
+    "step": "dump",
+    "sync_state": {
+     "counters": {
+      "deleted": 0,
+      "modified": 0,
+      "received": 0,
+      "sent": 0
+     },
+     "result": "ok",
+     "status": "idle"
+    },
+    "truth": {
+     "connect": [
+      "api 200",
+      "upload 200"
+     ],
+     "faults_applied": {
+      "list500": 1,
+      "putreset": 1
+     },
+     "http": [
+      "api GET resources.get 200",
+      "api GET resources.list 200",
+      "api GET resources.list 500",
+      "api GET upload.href 200",
+      "api PATCH patch 200",
+      "upload PUT upload.put 201",
+      "upload PUT upload.put reset"
+     ],
+     "http_requests": 13,
+     "tls": [
+      "api ok",
+      "upload ok"
+     ]
+    },
+    "wrapper_messages": [],
+    "wrapper_rc": 0
+   }
+  ]
+ },
+ "description": "Аудит -vv --dump headers: один 500 на список и один обрыв загрузки; сырой поток только считается в памяти",
+ "engine": "stock",
+ "scenario": "s22-debug-dump-audit"
+}
